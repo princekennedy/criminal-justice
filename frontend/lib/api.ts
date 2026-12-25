@@ -662,3 +662,8 @@ export const api = {
     },
   },
 };
+
+export const getAccessToken = getToken;
+export const setAccessToken = setToken;
+export const clearAccessToken = clearToken;
+export const authApi = api.auth;
