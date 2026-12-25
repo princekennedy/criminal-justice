@@ -1,0 +1,208 @@
+export type ToastType = "success" | "info" | "warning" | "danger";
+
+export interface Officer {
+  name: string;
+  badge: string;
+  role: string;
+  unit: string;
+  photo: string | null;
+  status: string;
+  clockedIn: boolean;
+  onBreak: boolean;
+  shiftSeconds: number;
+}
+
+export interface OfficerRosterEntry {
+  id: string;
+  name: string;
+  badge: string;
+  unit: string;
+  activeCases: number;
+  status: string;
+}
+
+export interface CaseRecord {
+  id: string;
+  type: string;
+  source: string;
+  date: string;
+  location: string;
+  arrestStatus: string;
+  appearanceDate: string;
+  prosecutor: string;
+  defenseLawyer: string;
+  assignedTeam: string;
+  department: string;
+  statement: string;
+  files: string[];
+  recordedBy: string;
+}
+
+export interface PriorArrest {
+  date: string;
+  charge: string;
+  outcome: string;
+}
+
+export interface BiometricFingerprint {
+  captured: boolean;
+  hash: string;
+}
+export interface BiometricFacial {
+  captured: boolean;
+  score: string;
+}
+export interface BiometricVoice {
+  captured: boolean;
+  id: string;
+}
+export interface BiometricDna {
+  captured: boolean;
+  kit: string;
+}
+
+export interface Suspect {
+  id: string;
+  caseId: string;
+  name: string;
+  idNumber: string;
+  dob: string;
+  nextOfKin: string;
+  photo: string | null;
+  priorArrests: PriorArrest[];
+  biometrics: {
+    fingerprint: BiometricFingerprint;
+    facial: BiometricFacial;
+    voice: BiometricVoice;
+    dna: BiometricDna;
+  };
+}
+
+export interface Victim {
+  id: string;
+  caseId: string;
+  role: string;
+  name: string;
+  idNumber: string;
+  nextOfKin: string;
+  photo: string | null;
+  statement: string;
+}
+
+export interface EvidenceItem {
+  id: string;
+  caseId: string;
+  desc: string;
+  bin: string;
+  status: string;
+}
+
+export interface Belonging {
+  id: string;
+  caseId: string;
+  suspect: string;
+  item: string;
+  bin: string;
+  status: string;
+  returnedAt: string | null;
+}
+
+export interface TrafficReport {
+  id: string;
+  date: string;
+  location: string;
+  plate: string;
+  regStatus: string;
+  licenseNo: string;
+  licenseStatus: string;
+  victimStatement: string;
+  faultStatement: string;
+  hospitalFiles: string[];
+  scenePhotos: string[];
+  court: string;
+  judge: string;
+  lawyers: string;
+  settlement: string;
+  insuranceStatus: string;
+}
+
+export interface CivilCase {
+  id: string;
+  category: string;
+  title: string;
+  parties: string;
+  ref: string;
+  registrar: string;
+  status: string;
+  details: string;
+}
+
+export interface DormantCase {
+  id: string;
+  title: string;
+  daysInactive: number;
+  lastActivity: string;
+  missing: string;
+  assignedTo: string;
+  severity: string;
+}
+
+export interface BoardMember {
+  id: string;
+  name: string;
+  role: string;
+  approved: boolean;
+}
+
+export interface CloudVaultItem {
+  id: string;
+  originalId: string;
+  title: string;
+  sourceModule: string;
+  deletedBy: string;
+  approvedBy: string;
+  deletedAt: string;
+  type: string;
+}
+
+export interface AuditEntry {
+  action: string;
+  target: string;
+  recordedBy: string;
+  approvedBy: string;
+  deletedBy: string;
+  source: string;
+  time: string;
+}
+
+export interface FieldLog {
+  officer: string;
+  location: string;
+  coords: string;
+  time: string;
+}
+
+export type BiometricType = "fingerprint" | "facial" | "voice" | "dna";
+
+export type ModalState =
+  | { type: "confirmDelete"; caseId: string; title: string; sourceModule: string }
+  | { type: "civil" }
+  | null;
+
+export interface PortalState {
+  officer: Officer;
+  officersRoster: OfficerRosterEntry[];
+  cases: CaseRecord[];
+  suspects: Suspect[];
+  victims: Victim[];
+  evidence: EvidenceItem[];
+  belongings: Belonging[];
+  trafficReports: TrafficReport[];
+  civilCases: CivilCase[];
+  dormantCases: DormantCase[];
+  boardMembers: BoardMember[];
+  pendingDeletionCaseId: string;
+  cloudVault: CloudVaultItem[];
+  auditLog: AuditEntry[];
+  fieldLogs: FieldLog[];
+}
