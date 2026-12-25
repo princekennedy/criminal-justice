@@ -1,6 +1,7 @@
 package com.shieldops.config
 
 import com.shieldops.security.JwtAuthenticationFilter
+import org.springframework.beans.factory.annotation.Value
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.http.HttpMethod
@@ -10,18 +11,41 @@ import org.springframework.security.config.annotation.web.configuration.EnableWe
 import org.springframework.security.config.http.SessionCreationPolicy
 import org.springframework.security.web.SecurityFilterChain
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter
+import org.springframework.web.cors.CorsConfiguration
+import org.springframework.web.cors.CorsConfigurationSource
+import org.springframework.web.cors.UrlBasedCorsConfigurationSource
 
 @Configuration
 @EnableWebSecurity
 @EnableMethodSecurity
 class SecurityConfig(
 	private val jwtAuthenticationFilter: JwtAuthenticationFilter,
+	private val corsConfigurationSource: CorsConfigurationSource,
 ) {
+
+	@Bean
+	fun corsConfigurationSource(
+		@Value("\${app.cors.allowed-origins:http://localhost:3000}") allowedOrigins: String,
+	): CorsConfigurationSource {
+		val configuration = CorsConfiguration().apply {
+			this.allowedOrigins = allowedOrigins.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+			allowedMethods = listOf(
+				HttpMethod.GET.name(), HttpMethod.POST.name(), HttpMethod.PUT.name(),
+				HttpMethod.PATCH.name(), HttpMethod.DELETE.name(), HttpMethod.OPTIONS.name(),
+			)
+			allowedHeaders = listOf("*")
+			allowCredentials = true
+		}
+		val source = UrlBasedCorsConfigurationSource()
+		source.registerCorsConfiguration("/**", configuration)
+		return source
+	}
 
 	@Bean
 	fun securityFilterChain(http: HttpSecurity): SecurityFilterChain {
 		http
 			.csrf { it.disable() }
+			.cors { it.configurationSource(corsConfigurationSource) }
 			.sessionManagement { it.sessionCreationPolicy(SessionCreationPolicy.STATELESS) }
 			.authorizeHttpRequests { auth ->
 				auth

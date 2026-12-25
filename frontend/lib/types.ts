@@ -10,6 +10,13 @@ export interface Officer {
   clockedIn: boolean;
   onBreak: boolean;
   shiftSeconds: number;
+  /** backend user id */
+  apiId?: number;
+  username?: string;
+  /** role codes e.g. SUPER_ADMIN */
+  roles?: string[];
+  /** permission codes e.g. cases:read */
+  permissions?: string[];
 }
 
 export interface OfficerRosterEntry {
@@ -23,6 +30,8 @@ export interface OfficerRosterEntry {
 
 export interface CaseRecord {
   id: string;
+  /** numeric backend id for API calls */
+  apiId?: number;
   type: string;
   source: string;
   date: string;
@@ -63,6 +72,9 @@ export interface BiometricDna {
 
 export interface Suspect {
   id: string;
+  apiId?: number;
+  /** numeric backend case id */
+  apiCaseId?: number;
   caseId: string;
   name: string;
   idNumber: string;
@@ -80,6 +92,8 @@ export interface Suspect {
 
 export interface Victim {
   id: string;
+  apiId?: number;
+  apiCaseId?: number;
   caseId: string;
   role: string;
   name: string;
@@ -91,6 +105,8 @@ export interface Victim {
 
 export interface EvidenceItem {
   id: string;
+  apiId?: number;
+  apiCaseId?: number;
   caseId: string;
   desc: string;
   bin: string;
@@ -99,6 +115,8 @@ export interface EvidenceItem {
 
 export interface Belonging {
   id: string;
+  apiId?: number;
+  apiCaseId?: number;
   caseId: string;
   suspect: string;
   item: string;
@@ -109,6 +127,7 @@ export interface Belonging {
 
 export interface TrafficReport {
   id: string;
+  apiId?: number;
   date: string;
   location: string;
   plate: string;
@@ -128,6 +147,7 @@ export interface TrafficReport {
 
 export interface CivilCase {
   id: string;
+  apiId?: number;
   category: string;
   title: string;
   parties: string;
@@ -139,6 +159,7 @@ export interface CivilCase {
 
 export interface DormantCase {
   id: string;
+  apiId?: number;
   title: string;
   daysInactive: number;
   lastActivity: string;
@@ -149,6 +170,7 @@ export interface DormantCase {
 
 export interface BoardMember {
   id: string;
+  apiId?: number;
   name: string;
   role: string;
   approved: boolean;
@@ -156,6 +178,7 @@ export interface BoardMember {
 
 export interface CloudVaultItem {
   id: string;
+  apiId?: number;
   originalId: string;
   title: string;
   sourceModule: string;
@@ -180,6 +203,73 @@ export interface FieldLog {
   location: string;
   coords: string;
   time: string;
+}
+
+/* ---------- Admin / directory / settings ---------- */
+
+export interface AdminUser {
+  id: number;
+  username: string;
+  fullName: string | null;
+  badgeId: string | null;
+  unit: string | null;
+  photoUrl: string | null;
+  active: boolean;
+  departmentId?: number | null;
+  departmentName?: string | null;
+  roles: { id: number; code: string; name: string }[];
+  createdAt?: string | null;
+}
+
+export interface AdminRole {
+  id: number;
+  code: string;
+  name: string;
+  description: string | null;
+  permissions: { id: number; code: string; description: string | null }[];
+}
+
+export interface AdminPermission {
+  id: number;
+  code: string;
+  description: string | null;
+}
+
+export interface Department {
+  id: number;
+  name: string;
+  code?: string | null;
+  description?: string | null;
+  active?: boolean;
+}
+
+export interface AppSetting {
+  key: string;
+  value: string;
+  description?: string | null;
+}
+
+export interface DocumentMeta {
+  id: number;
+  entityType: string;
+  entityId: number;
+  fileName: string;
+  contentType: string | null;
+  sizeBytes: number | null;
+  uploadedBy: string | null;
+  createdAt: string | null;
+}
+
+export interface TaskItem {
+  id: number;
+  entityType: string;
+  entityId: number;
+  title: string;
+  description: string | null;
+  status: string;
+  priority: string | null;
+  assignedTo: string | null;
+  dueDate: string | null;
 }
 
 export type BiometricType = "fingerprint" | "facial" | "voice" | "dna";

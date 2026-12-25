@@ -10,6 +10,7 @@ data class UserRequest(
 	val badgeId: String? = null,
 	val unit: String? = null,
 	val photoUrl: String? = null,
+	val departmentId: Long? = null,
 	val active: Boolean = true,
 	val roleIds: List<Long> = emptyList(),
 )
@@ -19,6 +20,7 @@ data class UserUpdateRequest(
 	val badgeId: String? = null,
 	val unit: String? = null,
 	val photoUrl: String? = null,
+	val departmentId: Long? = null,
 	val active: Boolean? = null,
 	val roleIds: List<Long>? = null,
 )
@@ -43,6 +45,8 @@ data class UserAdminResponse(
 	val badgeId: String?,
 	val unit: String?,
 	val photoUrl: String?,
+	val departmentId: Long?,
+	val departmentName: String?,
 	val active: Boolean,
 	val roles: List<RoleResponse>,
 	val createdAt: java.time.Instant?,
@@ -55,9 +59,33 @@ data class UserAdminResponse(
 			badgeId = user.badgeId,
 			unit = user.unit,
 			photoUrl = user.photoUrl,
+			departmentId = user.department?.id,
+			departmentName = user.department?.name,
 			active = user.active,
 			roles = user.roles.map { RoleResponse.of(it) },
 			createdAt = user.createdAt,
+		)
+	}
+}
+
+data class UserDirectoryResponse(
+	val id: Long,
+	val fullName: String?,
+	val badgeId: String?,
+	val unit: String?,
+	val departmentName: String?,
+	val roles: List<String>,
+	val active: Boolean,
+) {
+	companion object {
+		fun of(user: User) = UserDirectoryResponse(
+			id = user.id!!,
+			fullName = user.fullName,
+			badgeId = user.badgeId,
+			unit = user.unit,
+			departmentName = user.department?.name,
+			roles = user.roles.map { it.code }.sorted(),
+			active = user.active,
 		)
 	}
 }

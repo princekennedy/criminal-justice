@@ -16,6 +16,8 @@ data class UserResponse(
 	val badgeId: String?,
 	val unit: String?,
 	val photoUrl: String?,
+	val departmentId: Long?,
+	val departmentName: String?,
 	val roles: List<String>,
 	val permissions: List<String>,
 ) {
@@ -27,6 +29,8 @@ data class UserResponse(
 			badgeId = user.badgeId,
 			unit = user.unit,
 			photoUrl = user.photoUrl,
+			departmentId = user.department?.id,
+			departmentName = user.department?.name,
 			roles = user.roles.map { it.name },
 			permissions = user.authorities.sorted(),
 		)

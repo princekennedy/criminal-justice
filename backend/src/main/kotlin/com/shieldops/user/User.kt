@@ -1,12 +1,14 @@
 package com.shieldops.user
 
 import com.shieldops.common.AuditEntity
+import com.shieldops.department.Department
 import jakarta.persistence.Column
 import jakarta.persistence.Entity
 import jakarta.persistence.FetchType
 import jakarta.persistence.JoinColumn
 import jakarta.persistence.JoinTable
 import jakarta.persistence.ManyToMany
+import jakarta.persistence.ManyToOne
 import jakarta.persistence.Table
 import jakarta.persistence.UniqueConstraint
 import org.hibernate.annotations.SQLRestriction
@@ -36,6 +38,10 @@ class User : AuditEntity() {
 
 	@Column(name = "photo_url", length = 500)
 	var photoUrl: String? = null
+
+	@ManyToOne(fetch = FetchType.EAGER)
+	@JoinColumn(name = "department_id")
+	var department: Department? = null
 
 	@Column(nullable = false)
 	var active: Boolean = true

@@ -2,6 +2,8 @@ package com.shieldops.user
 
 import com.shieldops.common.BadRequestException
 import com.shieldops.common.NotFoundException
+import com.shieldops.department.Department
+import com.shieldops.department.DepartmentRepository
 import org.springframework.data.domain.Page
 import org.springframework.data.domain.Pageable
 import org.springframework.security.crypto.password.PasswordEncoder
@@ -13,11 +15,18 @@ class UserService(
 	private val userRepository: UserRepository,
 	private val roleRepository: RoleRepository,
 	private val permissionRepository: PermissionRepository,
+	private val departmentRepository: DepartmentRepository,
 	private val passwordEncoder: PasswordEncoder,
 ) {
 
 	@Transactional(readOnly = true)
 	fun listUsers(pageable: Pageable): Page<User> = userRepository.findAll(pageable)
+
+	@Transactional(readOnly = true)
+	fun directory(): List<UserDirectoryResponse> =
+		userRepository.findAll()
+			.filter { user -> user.roles.any { it.code == "OFFICER" || it.code == "DETECTIVE" } }
+			.map { UserDirectoryResponse.of(it) }
 
 	@Transactional(readOnly = true)
 	fun getUser(id: Long): User = userRepository.findById(id)
@@ -35,6 +44,7 @@ class UserService(
 			badgeId = request.badgeId
 			unit = request.unit
 			photoUrl = request.photoUrl
+			department = request.departmentId?.let { resolveDepartment(it) }
 			active = request.active
 		}
 		user.roles = resolveRoles(request.roleIds).toMutableSet()
@@ -48,6 +58,7 @@ class UserService(
 		request.badgeId?.let { user.badgeId = it }
 		request.unit?.let { user.unit = it }
 		request.photoUrl?.let { user.photoUrl = it }
+		request.departmentId?.let { user.department = resolveDepartment(it) }
 		request.active?.let { user.active = it }
 		request.roleIds?.let { user.roles = resolveRoles(it).toMutableSet() }
 		return userRepository.save(user)
@@ -95,6 +106,9 @@ class UserService(
 		request.permissionIds?.let { role.permissions = resolvePermissions(it).toMutableSet() }
 		return roleRepository.save(role)
 	}
+
+	private fun resolveDepartment(id: Long): Department =
+		departmentRepository.findById(id).orElseThrow { NotFoundException("Department $id not found") }
 
 	private fun resolveRoles(ids: List<Long>): List<Role> {
 		if (ids.isEmpty()) return emptyList()
