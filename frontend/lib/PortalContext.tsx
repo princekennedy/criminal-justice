@@ -10,20 +10,59 @@ import {
   type ReactNode,
 } from "react";
 import {
+  ApiError,
+  auditApi,
   authApi,
+  belongingsApi,
+  boardApi,
+  casesApi,
+  civilApi,
   clearAccessToken,
+  directoryApi,
+  dormantApi,
+  evidenceApi,
+  fieldLogsApi,
   getAccessToken,
   setAccessToken,
+  suspectsApi,
+  trafficApi,
+  unwrapList,
+  vaultApi,
+  victimsApi,
+  type BackendAuditLog,
+  type BackendBelonging,
+  type BackendBoardMember,
+  type BackendCase,
+  type BackendCivilCase,
+  type BackendDormantCase,
+  type BackendEvidence,
+  type BackendFieldLog,
+  type BackendSuspect,
+  type BackendTrafficReport,
+  type BackendUserDirectoryEntry,
+  type BackendVaultItem,
+  type BackendVictim,
 } from "./api";
 import type {
   AuditEntry,
   BackendUser,
+  Belonging,
   BiometricType,
+  BoardMember,
   CaseRecord,
+  CivilCase,
+  CloudVaultItem,
+  DormantCase,
+  EvidenceItem,
+  FieldLog,
   ModalState,
   Officer,
+  OfficerRosterEntry,
   PortalState,
+  Suspect,
   ToastType,
+  TrafficReport,
+  Victim,
 } from "./types";
 
 export interface ToastItem {
@@ -36,10 +75,12 @@ interface PortalContextValue {
   state: PortalState;
   loggedIn: boolean;
   hydrated: boolean;
+  loadingData: boolean;
   toasts: ToastItem[];
   modal: ModalState;
   toast: (msg: string, type?: ToastType) => void;
   hasPermission: (permission: string) => boolean;
+  refreshData: () => Promise<void>;
   openModal: (modal: NonNullable<ModalState>) => void;
   closeModal: () => void;
   login: (email: string, password: string) => Promise<BackendUser>;
@@ -125,6 +166,20 @@ function mapUserToOfficer(user: BackendUser): Officer {
   };
 }
 
+function formatIso(value?: string | null): string {
+  if (!value) return "—";
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return value;
+  return d.toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
+}
+
+function formatIsoTime(value?: string | null): string {
+  if (!value) return "—";
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return value;
+  return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+
 function nowTime(): string {
   return new Date().toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
 }
@@ -136,49 +191,233 @@ function formatTime(secs: number): string {
   return `${h}:${m}:${s}`;
 }
 
+function mapCase(c: BackendCase): CaseRecord {
+  return {
+    id: c.refNumber,
+    apiId: c.id,
+    type: c.type,
+    source: c.source || "Station Intake",
+    date: formatIso(c.createdAt),
+    location: c.location || "—",
+    arrestStatus: c.arrestStatus || "Under Investigation",
+    appearanceDate: c.appearanceDate ? formatIso(c.appearanceDate) : "TBD",
+    prosecutor: c.prosecutor || "Pending",
+    defenseLawyer: c.defenseLawyer || "None Recorded",
+    assignedTeam: c.assignedTeam || "Unassigned",
+    department: c.department || "Station Intake",
+    statement: c.statement || "",
+    files: [],
+    recordedBy: c.recordedBy || "System",
+  };
+}
+
+function mapSuspect(s: BackendSuspect, caseRefById: Map<number, string>): Suspect {
+  const bio = (s.biometrics || {}) as Record<string, Record<string, unknown>>;
+  return {
+    id: s.refNumber || `SUS-${s.id}`,
+    apiId: s.id,
+    apiCaseId: s.caseId,
+    caseId: caseRefById.get(s.caseId) || `CASE-${s.caseId}`,
+    name: s.name,
+    idNumber: s.idNumber || "—",
+    dob: s.dob || "—",
+    nextOfKin: s.nextOfKin || "—",
+    photo: s.photoUrl,
+    priorArrests: (s.priorArrests || []).map((p) => ({
+      date: p.arrestDate || "—",
+      charge: p.charge || "—",
+      outcome: p.outcome || "—",
+    })),
+    biometrics: {
+      fingerprint: {
+        captured: Boolean(bio.fingerprint?.captured),
+        hash: String(bio.fingerprint?.hash || ""),
+      },
+      facial: {
+        captured: Boolean(bio.facial?.captured),
+        score: String(bio.facial?.score || ""),
+      },
+      voice: {
+        captured: Boolean(bio.voice?.captured),
+        id: String(bio.voice?.id || ""),
+      },
+      dna: {
+        captured: Boolean(bio.dna?.captured),
+        kit: String(bio.dna?.kit || ""),
+      },
+    },
+  };
+}
+
+function mapVictim(v: BackendVictim, caseRefById: Map<number, string>): Victim {
+  return {
+    id: v.refNumber || `VIC-${v.id}`,
+    apiId: v.id,
+    apiCaseId: v.caseId,
+    caseId: caseRefById.get(v.caseId) || `CASE-${v.caseId}`,
+    role: v.role === "WITNESS" ? "Witness" : "Victim",
+    name: v.name,
+    idNumber: v.idNumber || "—",
+    nextOfKin: v.nextOfKin || "—",
+    photo: v.photoUrl,
+    statement: v.statement || "",
+  };
+}
+
+function mapEvidence(e: BackendEvidence, caseRefById: Map<number, string>): EvidenceItem {
+  return {
+    id: e.refNumber || `EV-${e.id}`,
+    apiId: e.id,
+    apiCaseId: e.caseId,
+    caseId: caseRefById.get(e.caseId) || `CASE-${e.caseId}`,
+    desc: e.description,
+    bin: e.storageBin || "Unassigned",
+    status: e.status || "Stored",
+  };
+}
+
+function mapBelonging(b: BackendBelonging, caseRefById: Map<number, string>): Belonging {
+  return {
+    id: b.refNumber || `PB-${b.id}`,
+    apiId: b.id,
+    apiCaseId: b.caseId,
+    caseId: caseRefById.get(b.caseId) || `CASE-${b.caseId}`,
+    suspect: b.suspectName || "Unknown",
+    item: b.item,
+    bin: b.storageBin || "Locker",
+    status: b.status || "Stored",
+    returnedAt: b.returnedAt ? formatIso(b.returnedAt) : null,
+  };
+}
+
+function mapTraffic(t: BackendTrafficReport): TrafficReport {
+  return {
+    id: t.refNumber,
+    apiId: t.id,
+    date: t.reportDate || formatIso(t.createdAt),
+    location: t.location || "—",
+    plate: t.plate || "—",
+    regStatus: t.regStatus || "Unknown",
+    licenseNo: t.licenseNo || "—",
+    licenseStatus: t.licenseStatus || "Unknown",
+    victimStatement: t.victimStatement || "",
+    faultStatement: t.faultStatement || "",
+    hospitalFiles: t.hospitalFiles || [],
+    scenePhotos: t.scenePhotos || [],
+    court: t.court || "Pending",
+    judge: t.judge || "Pending",
+    lawyers: t.lawyers || "None Recorded",
+    settlement: t.settlement || "Pending",
+    insuranceStatus: t.insuranceStatus || "Pending",
+  };
+}
+
+function mapCivil(c: BackendCivilCase): CivilCase {
+  return {
+    id: c.refNumber,
+    apiId: c.id,
+    category: c.category,
+    title: c.title,
+    parties: c.parties || "—",
+    ref: c.refNumber,
+    registrar: c.registrar || "—",
+    status: c.status || "Registered",
+    details: c.details || "",
+  };
+}
+
+function mapDormant(d: BackendDormantCase): DormantCase {
+  return {
+    id: d.refNumber || `DM-${d.id}`,
+    apiId: d.id,
+    title: d.title,
+    daysInactive: d.daysInactive,
+    lastActivity: d.lastActivity || "—",
+    missing: d.missingItem || "—",
+    assignedTo: d.assignedTo || "Unassigned",
+    severity: d.severity || "Medium",
+  };
+}
+
+function mapBoard(b: BackendBoardMember): BoardMember {
+  return {
+    id: `bm-${b.id}`,
+    apiId: b.id,
+    name: b.name,
+    role: b.role || "Board Member",
+    approved: b.approved,
+  };
+}
+
+function mapVault(v: BackendVaultItem): CloudVaultItem {
+  return {
+    id: v.vaultRef || `CVLT-${v.id}`,
+    apiId: v.id,
+    originalId: v.originalId || "—",
+    title: v.title,
+    sourceModule: v.sourceModule || "Criminal Cases",
+    deletedBy: v.deletedByName || "—",
+    approvedBy: v.approvedByName || "—",
+    deletedAt: v.vaultDeletedAt ? formatIso(v.vaultDeletedAt) : formatIso(v.createdAt),
+    type: String((v.payload && v.payload.type) || "Record"),
+  };
+}
+
+function mapAudit(a: BackendAuditLog): AuditEntry {
+  return {
+    action: a.action,
+    target: a.target || "—",
+    recordedBy: a.recordedBy || "—",
+    approvedBy: a.approvedBy || "—",
+    deletedBy: a.deletedBy || "—",
+    source: a.source || "—",
+    time: formatIso(a.logTime || a.createdAt),
+  };
+}
+
+function mapFieldLog(f: BackendFieldLog): FieldLog {
+  return {
+    officer: f.officerName,
+    location: f.location,
+    coords: `${f.latitude.toFixed(4)}, ${f.longitude.toFixed(4)}`,
+    time: formatIsoTime(f.checkedAt),
+  };
+}
+
+function mapRoster(
+  entries: BackendUserDirectoryEntry[],
+  cases: CaseRecord[]
+): OfficerRosterEntry[] {
+  return entries.map((u) => {
+    const name = u.fullName || `User #${u.id}`;
+    const activeCases = cases.filter((c) => c.assignedTeam.includes(name)).length;
+    return {
+      id: `off-${u.id}`,
+      name,
+      badge: u.badgeId || "—",
+      unit: u.unit || u.departmentName || "—",
+      activeCases,
+      status: activeCases === 0 ? "Available" : "Active",
+    };
+  });
+}
+
+function toIsoOrNull(input?: string | null): string | null {
+  if (!input || input === "TBD" || input === "—") return null;
+  const d = new Date(input);
+  return Number.isNaN(d.getTime()) ? null : d.toISOString();
+}
+
 export { formatTime };
 
 export function PortalProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<PortalState>(() => emptyState());
   const [loggedIn, setLoggedIn] = useState<boolean>(false);
   const [hydrated, setHydrated] = useState<boolean>(false);
+  const [loadingData, setLoadingData] = useState<boolean>(false);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [modal, setModal] = useState<ModalState>(null);
   const toastId = useRef(0);
-
-  // Restore session from backend using stored JWT access token
-  useEffect(() => {
-    let active = true;
-    const token = getAccessToken();
-    if (!token) {
-      setHydrated(true);
-      return;
-    }
-
-    authApi
-      .me()
-      .then((user) => {
-        if (!active) return;
-        setState((s) => ({
-          ...s,
-          officer: mapUserToOfficer(user),
-        }));
-        setLoggedIn(true);
-      })
-      .catch(() => {
-        if (!active) return;
-        clearAccessToken();
-        setState(emptyState());
-        setLoggedIn(false);
-      })
-      .finally(() => {
-        if (active) setHydrated(true);
-      });
-
-    return () => {
-      active = false;
-    };
-  }, []);
 
   const toast = useCallback((msg: string, type: ToastType = "success") => {
     const id = ++toastId.current;
@@ -193,28 +432,212 @@ export function PortalProvider({ children }: { children: ReactNode }) {
     [state.officer.permissions]
   );
 
+  const loadDomainData = useCallback(async (user: BackendUser) => {
+    const perms = new Set(user.permissions || []);
+    const can = (p: string) => perms.has(p);
+    setLoadingData(true);
+    try {
+      const [
+        casesRes,
+        suspectsRes,
+        victimsRes,
+        evidenceRes,
+        belongingsRes,
+        trafficRes,
+        civilRes,
+        dormantRes,
+        fieldLogsRes,
+        boardRes,
+        vaultRes,
+        auditRes,
+        directoryRes,
+      ] = await Promise.allSettled([
+        can("cases:read") ? casesApi.list() : Promise.resolve({ content: [] as BackendCase[] }),
+        can("suspects:read") ? suspectsApi.list() : Promise.resolve([] as BackendSuspect[]),
+        can("victims:read") ? victimsApi.list() : Promise.resolve([] as BackendVictim[]),
+        can("evidence:read") ? evidenceApi.list() : Promise.resolve([] as BackendEvidence[]),
+        can("belongings:read") ? belongingsApi.list() : Promise.resolve([] as BackendBelonging[]),
+        can("traffic:read")
+          ? trafficApi.list()
+          : Promise.resolve({ content: [] as BackendTrafficReport[] }),
+        can("civil:read")
+          ? civilApi.list()
+          : Promise.resolve({ content: [] as BackendCivilCase[] }),
+        can("dormant:read")
+          ? dormantApi.list()
+          : Promise.resolve({ content: [] as BackendDormantCase[] }),
+        can("fieldlogs:read")
+          ? fieldLogsApi.list()
+          : Promise.resolve({ content: [] as BackendFieldLog[] }),
+        can("board:manage")
+          ? boardApi.list()
+          : Promise.resolve({ content: [] as BackendBoardMember[] }),
+        can("vault:manage")
+          ? vaultApi.list()
+          : Promise.resolve({ content: [] as BackendVaultItem[] }),
+        can("audit:read")
+          ? auditApi.list()
+          : Promise.resolve({ content: [] as BackendAuditLog[] }),
+        directoryApi.officers(),
+      ]);
+
+      const rawCases =
+        casesRes.status === "fulfilled" ? unwrapList(casesRes.value as BackendCase[]) : [];
+      const caseRefById = new Map<number, string>();
+      rawCases.forEach((c) => caseRefById.set(c.id, c.refNumber));
+      const mappedCases = rawCases.map(mapCase);
+
+      const mappedSuspects =
+        suspectsRes.status === "fulfilled"
+          ? suspectsRes.value.map((s) => mapSuspect(s, caseRefById))
+          : [];
+      const mappedVictims =
+        victimsRes.status === "fulfilled"
+          ? victimsRes.value.map((v) => mapVictim(v, caseRefById))
+          : [];
+      const mappedEvidence =
+        evidenceRes.status === "fulfilled"
+          ? evidenceRes.value.map((e) => mapEvidence(e, caseRefById))
+          : [];
+      const mappedBelongings =
+        belongingsRes.status === "fulfilled"
+          ? belongingsRes.value.map((b) => mapBelonging(b, caseRefById))
+          : [];
+      const mappedTraffic =
+        trafficRes.status === "fulfilled"
+          ? unwrapList(trafficRes.value as BackendTrafficReport[]).map(mapTraffic)
+          : [];
+      const mappedCivil =
+        civilRes.status === "fulfilled"
+          ? unwrapList(civilRes.value as BackendCivilCase[]).map(mapCivil)
+          : [];
+      const mappedDormant =
+        dormantRes.status === "fulfilled"
+          ? unwrapList(dormantRes.value as BackendDormantCase[]).map(mapDormant)
+          : [];
+      const mappedFieldLogs =
+        fieldLogsRes.status === "fulfilled"
+          ? unwrapList(fieldLogsRes.value as BackendFieldLog[]).map(mapFieldLog)
+          : [];
+      const mappedBoard =
+        boardRes.status === "fulfilled"
+          ? unwrapList(boardRes.value as BackendBoardMember[]).map(mapBoard)
+          : [];
+      const mappedVault =
+        vaultRes.status === "fulfilled"
+          ? unwrapList(vaultRes.value as BackendVaultItem[]).map(mapVault)
+          : [];
+      const mappedAudit =
+        auditRes.status === "fulfilled"
+          ? unwrapList(auditRes.value as BackendAuditLog[]).map(mapAudit)
+          : [];
+      const mappedRoster =
+        directoryRes.status === "fulfilled"
+          ? mapRoster(directoryRes.value, mappedCases)
+          : [];
+
+      setState((s) => ({
+        ...s,
+        officer: mapUserToOfficer(user),
+        officersRoster: mappedRoster,
+        cases: mappedCases,
+        suspects: mappedSuspects,
+        victims: mappedVictims,
+        evidence: mappedEvidence,
+        belongings: mappedBelongings,
+        trafficReports: mappedTraffic,
+        civilCases: mappedCivil,
+        dormantCases: mappedDormant,
+        fieldLogs: mappedFieldLogs,
+        boardMembers: mappedBoard,
+        cloudVault: mappedVault,
+        auditLog: mappedAudit,
+        pendingDeletionCaseId: s.pendingDeletionCaseId || mappedCases[0]?.id || "",
+      }));
+    } finally {
+      setLoadingData(false);
+    }
+  }, []);
+
+  const refreshData = useCallback(async () => {
+    try {
+      const user = await authApi.me();
+      await loadDomainData(user);
+    } catch {
+      // ignore if session expired
+    }
+  }, [loadDomainData]);
+
+  // Restore session from backend using stored JWT access token
+  useEffect(() => {
+    let active = true;
+    const token = getAccessToken();
+    if (!token) {
+      setHydrated(true);
+      return;
+    }
+
+    authApi
+      .me()
+      .then(async (user) => {
+        if (!active) return;
+        setState((s) => ({ ...s, officer: mapUserToOfficer(user) }));
+        setLoggedIn(true);
+        await loadDomainData(user);
+      })
+      .catch(() => {
+        if (!active) return;
+        clearAccessToken();
+        setState(emptyState());
+        setLoggedIn(false);
+      })
+      .finally(() => {
+        if (active) setHydrated(true);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [loadDomainData]);
+
   const openModal = useCallback((m: NonNullable<ModalState>) => setModal(m), []);
   const closeModal = useCallback(() => setModal(null), []);
 
+  const handleApiError = useCallback(
+    (err: unknown, fallback: string) => {
+      const msg = err instanceof ApiError ? err.message : fallback;
+      toast(msg, "danger");
+    },
+    [toast]
+  );
+
   const addAudit = useCallback(
     (action: string, target: string, approvedBy?: string, deletedBy?: string, source?: string) => {
-      setState((s) => ({
-        ...s,
-        auditLog: [
-          {
+      const entry: AuditEntry = {
+        action,
+        target,
+        recordedBy: state.officer.name,
+        approvedBy: approvedBy || "Pending / N/A",
+        deletedBy: deletedBy || "—",
+        source: source || "—",
+        time: nowTime(),
+      };
+      setState((s) => ({ ...s, auditLog: [entry, ...s.auditLog] }));
+      if (state.officer.permissions?.includes("audit:create")) {
+        void auditApi
+          .create({
             action,
             target,
-            recordedBy: s.officer.name,
-            approvedBy: approvedBy || "Pending / N/A",
-            deletedBy: deletedBy || "—",
-            source: source || "—",
-            time: nowTime(),
-          } satisfies AuditEntry,
-          ...s.auditLog,
-        ],
-      }));
+            recordedBy: entry.recordedBy,
+            approvedBy: entry.approvedBy,
+            deletedBy: entry.deletedBy,
+            source: entry.source,
+            logTime: new Date().toISOString(),
+          })
+          .catch(() => {});
+      }
     },
-    []
+    [state.officer.name, state.officer.permissions]
   );
 
   const login = useCallback(
@@ -222,16 +645,14 @@ export function PortalProvider({ children }: { children: ReactNode }) {
       const res = await authApi.login(email.trim(), password);
       setAccessToken(res.accessToken);
       const officer = mapUserToOfficer(res.user);
-      setState({
-        ...emptyState(),
-        officer,
-      });
+      setState({ ...emptyState(), officer });
       setLoggedIn(true);
       setHydrated(true);
+      void loadDomainData(res.user);
       toast(`Logged in as ${officer.name} (${officer.role})`, "success");
       return res.user;
     },
-    [toast]
+    [loadDomainData, toast]
   );
 
   const logout = useCallback(() => {
@@ -265,286 +686,378 @@ export function PortalProvider({ children }: { children: ReactNode }) {
     setState((s) => {
       const clockedIn = !s.officer.clockedIn;
       const status = clockedIn ? "On Duty" : "Off Duty";
-      window.setTimeout(() => toast(clockedIn ? "Clocked in." : "Clocked out for shift.", "info"), 0);
+      window.setTimeout(
+        () => toast(clockedIn ? "Clocked in." : "Clocked out for shift.", "info"),
+        0
+      );
       return { ...s, officer: { ...s.officer, clockedIn, onBreak: false, status } };
     });
   }, [toast]);
 
   const autoAssignNext = useCallback(() => {
-    setState((s) => {
-      const avail = s.officersRoster.find((o) => o.activeCases === 0);
-      const unassigned = s.cases.find((c) => c.assignedTeam === "Unassigned");
-      if (!avail) {
-        window.setTimeout(() => toast("No available officers with 0 active cases.", "warning"), 0);
-        return s;
-      }
-      if (!unassigned) {
-        window.setTimeout(() => toast("All current cases are already assigned!", "info"), 0);
-        return s;
-      }
-      const roster = s.officersRoster.map((o) =>
-        o.id === avail.id ? { ...o, activeCases: o.activeCases + 1, status: "Active" } : o
-      );
-      const cases = s.cases.map((c) =>
-        c.id === unassigned.id ? { ...c, assignedTeam: `${avail.name} (${avail.unit})` } : c
-      );
-      window.setTimeout(() => {
+    const avail = state.officersRoster.find((o) => o.activeCases === 0);
+    const unassigned = state.cases.find((c) => c.assignedTeam === "Unassigned");
+    if (!avail) {
+      toast("No available officers with 0 active cases.", "warning");
+      return;
+    }
+    if (!unassigned) {
+      toast("All current cases are already assigned!", "info");
+      return;
+    }
+    const newTeam = `${avail.name} (${avail.unit})`;
+    const run = async () => {
+      try {
+        if (unassigned.apiId != null) {
+          await casesApi.update(unassigned.apiId, {
+            refNumber: unassigned.id,
+            type: unassigned.type,
+            source: unassigned.source,
+            arrestStatus: unassigned.arrestStatus,
+            location: unassigned.location,
+            appearanceDate: toIsoOrNull(unassigned.appearanceDate),
+            prosecutor: unassigned.prosecutor,
+            defenseLawyer: unassigned.defenseLawyer,
+            assignedTeam: newTeam,
+            department: unassigned.department,
+            statement: unassigned.statement,
+            recordedBy: unassigned.recordedBy,
+          });
+        }
+        setState((s) => ({
+          ...s,
+          officersRoster: s.officersRoster.map((o) =>
+            o.id === avail.id ? { ...o, activeCases: o.activeCases + 1, status: "Active" } : o
+          ),
+          cases: s.cases.map((c) =>
+            c.id === unassigned.id ? { ...c, assignedTeam: newTeam } : c
+          ),
+        }));
+        addAudit(
+          "Auto-Assign Rotation",
+          `${unassigned.id} → ${avail.name}`,
+          "System Rotation",
+          "—",
+          "Dashboard & Rotation"
+        );
         toast(`Auto-assigned ${unassigned.id} to ${avail.name}!`, "success");
-      }, 0);
-      const auditEntry: AuditEntry = {
-        action: "Auto-Assign Rotation",
-        target: `${unassigned.id} → ${avail.name}`,
-        recordedBy: s.officer.name,
-        approvedBy: "System Rotation",
-        deletedBy: "—",
-        source: "Dashboard & Rotation",
-        time: nowTime(),
-      };
-      return { ...s, officersRoster: roster, cases, auditLog: [auditEntry, ...s.auditLog] };
-    });
-  }, [toast]);
+      } catch (err) {
+        handleApiError(err, "Failed to assign case.");
+      }
+    };
+    void run();
+  }, [state.officersRoster, state.cases, toast, addAudit, handleApiError]);
 
   const createCase = useCallback(
     (c: CaseRecord) => {
-      setState((s) => ({
-        ...s,
-        cases: [c, ...s.cases],
-        auditLog: [
-          {
-            action: "Case Created",
-            target: `${c.id} (${c.type})`,
-            recordedBy: s.officer.name,
-            approvedBy: "Auto-Verified",
-            deletedBy: "—",
-            source: "New Case Intake",
-            time: nowTime(),
-          } satisfies AuditEntry,
-          ...s.auditLog,
-        ],
-      }));
-      toast(`Case ${c.id} saved!`, "success");
+      const run = async () => {
+        try {
+          const created = await casesApi.create({
+            refNumber: c.id || undefined,
+            type: c.type,
+            source: c.source,
+            arrestStatus: c.arrestStatus,
+            location: c.location,
+            appearanceDate: toIsoOrNull(c.appearanceDate),
+            prosecutor: c.prosecutor,
+            defenseLawyer: c.defenseLawyer,
+            assignedTeam: c.assignedTeam,
+            department: c.department,
+            statement: c.statement,
+            recordedBy: state.officer.name,
+          });
+          const mapped = mapCase(created);
+          setState((s) => ({
+            ...s,
+            cases: [mapped, ...s.cases],
+            pendingDeletionCaseId: s.pendingDeletionCaseId || mapped.id,
+          }));
+          addAudit(
+            "Case Created",
+            `${mapped.id} (${mapped.type})`,
+            "Auto-Verified",
+            "—",
+            "New Case Intake"
+          );
+          toast(`Case ${mapped.id} saved!`, "success");
+        } catch (err) {
+          handleApiError(err, "Failed to save case.");
+        }
+      };
+      void run();
     },
-    [toast]
+    [state.officer.name, addAudit, toast, handleApiError]
   );
 
   const runBiometric = useCallback(
     (suspectId: string, type: BiometricType) => {
+      const target = state.suspects.find((x) => x.id === suspectId);
+      if (!target) return;
       toast(`Running ${type} biometric scan...`, "info");
       window.setTimeout(() => {
-        setState((s) => {
-          const suspects = s.suspects.map((x) => {
-            if (x.id !== suspectId) return x;
-            const b = { ...x.biometrics };
-            if (type === "fingerprint")
-              b.fingerprint = { captured: true, hash: `FP-${Math.floor(1000 + Math.random() * 9000)}-ZRP` };
-            if (type === "facial")
-              b.facial = { captured: true, score: `${(93 + Math.random() * 6).toFixed(1)}% Match` };
-            if (type === "voice")
-              b.voice = { captured: true, id: `VP-${Math.floor(1000 + Math.random() * 9000)}-OK` };
-            if (type === "dna")
-              b.dna = { captured: true, kit: `DNA-${Math.floor(1000 + Math.random() * 9000)}-LAB` };
-            return { ...x, biometrics: b };
-          });
-          const sName = s.suspects.find((x) => x.id === suspectId)?.name ?? suspectId;
-          window.setTimeout(() => toast(`${type.toUpperCase()} match confirmed!`, "success"), 0);
-          return {
-            ...s,
-            suspects,
-            auditLog: [
-              {
-                action: "Biometric Scan",
-                target: `${suspectId} (${sName}) (${type.toUpperCase()})`,
-                recordedBy: s.officer.name,
-                approvedBy: "System Verified",
-                deletedBy: "—",
-                source: "Accused & Biometrics",
-                time: nowTime(),
-              } satisfies AuditEntry,
-              ...s.auditLog,
-            ],
+        const b = { ...target.biometrics };
+        if (type === "fingerprint")
+          b.fingerprint = {
+            captured: true,
+            hash: `FP-${Math.floor(1000 + Math.random() * 9000)}-ZRP`,
           };
-        });
-      }, 600);
+        if (type === "facial")
+          b.facial = { captured: true, score: `${(93 + Math.random() * 6).toFixed(1)}% Match` };
+        if (type === "voice")
+          b.voice = { captured: true, id: `VP-${Math.floor(1000 + Math.random() * 9000)}-OK` };
+        if (type === "dna")
+          b.dna = { captured: true, kit: `DNA-${Math.floor(1000 + Math.random() * 9000)}-LAB` };
+
+        const run = async () => {
+          try {
+            if (target.apiId != null && target.apiCaseId != null) {
+              await suspectsApi.update(target.apiId, {
+                refNumber: target.id,
+                caseId: target.apiCaseId,
+                name: target.name,
+                idNumber: target.idNumber,
+                dob: target.dob === "—" ? null : target.dob,
+                nextOfKin: target.nextOfKin,
+                photoUrl: target.photo,
+                biometrics: b as unknown as Record<string, unknown>,
+                priorArrests: target.priorArrests.map((p) => ({
+                  arrestDate: p.date === "—" ? null : p.date,
+                  charge: p.charge,
+                  outcome: p.outcome,
+                })),
+              });
+            }
+            setState((s) => ({
+              ...s,
+              suspects: s.suspects.map((x) =>
+                x.id === suspectId ? { ...x, biometrics: b } : x
+              ),
+            }));
+            addAudit(
+              "Biometric Scan",
+              `${suspectId} (${target.name}) (${type.toUpperCase()})`,
+              "System Verified",
+              "—",
+              "Accused & Biometrics"
+            );
+            toast(`${type.toUpperCase()} match confirmed!`, "success");
+          } catch (err) {
+            handleApiError(err, "Failed to update biometric record.");
+          }
+        };
+        void run();
+      }, 400);
     },
-    [toast]
+    [state.suspects, toast, addAudit, handleApiError]
   );
 
   const markReturned = useCallback(
     (id: string) => {
-      let itemDesc = "";
-      setState((s) => {
-        itemDesc = s.belongings.find((x) => x.id === id)?.item ?? id;
-        return {
-          ...s,
-          belongings: s.belongings.map((b) =>
-            b.id === id ? { ...b, status: "Returned to Owner", returnedAt: nowTime() } : b
-          ),
-          auditLog: [
-            {
-              action: "Property Returned",
-              target: itemDesc,
-              recordedBy: s.officer.name,
-              approvedBy: s.officer.name,
-              deletedBy: "—",
-              source: "Evidence & Belongings",
-              time: nowTime(),
-            } satisfies AuditEntry,
-            ...s.auditLog,
-          ],
-        };
-      });
-      toast("Item marked returned & signed off.", "success");
+      const target = state.belongings.find((x) => x.id === id);
+      if (!target) return;
+      const nowIso = new Date().toISOString();
+      const run = async () => {
+        try {
+          if (target.apiId != null && target.apiCaseId != null) {
+            await belongingsApi.update(target.apiId, {
+              refNumber: target.id,
+              caseId: target.apiCaseId,
+              suspectName: target.suspect,
+              item: target.item,
+              storageBin: target.bin,
+              status: "Returned to Owner",
+              returnedAt: nowIso,
+            });
+          }
+          setState((s) => ({
+            ...s,
+            belongings: s.belongings.map((b) =>
+              b.id === id
+                ? { ...b, status: "Returned to Owner", returnedAt: formatIso(nowIso) }
+                : b
+            ),
+          }));
+          addAudit(
+            "Property Returned",
+            target.item,
+            state.officer.name,
+            "—",
+            "Evidence & Belongings"
+          );
+          toast("Item marked returned & signed off.", "success");
+        } catch (err) {
+          handleApiError(err, "Failed to update belonging.");
+        }
+      };
+      void run();
     },
-    [toast]
+    [state.belongings, state.officer.name, addAudit, toast, handleApiError]
   );
 
   const saveCivil = useCallback(
     (data: { category: string; title: string; parties: string; details: string }) => {
-      const id = `CV-2026-${884 + state.civilCases.length}`;
-      const entry = {
-        id,
-        category: data.category,
-        title: data.title || "New Civil Matter",
-        parties: data.parties || "Recorded Parties",
-        ref: `REG-${Math.floor(1000 + Math.random() * 9000)}`,
-        registrar: state.officer.name,
-        status: "Registered",
-        details: data.details || "Filed via Civil Registry.",
+      const run = async () => {
+        try {
+          const created = await civilApi.create({
+            category: data.category,
+            title: data.title || "New Civil Matter",
+            parties: data.parties || "Recorded Parties",
+            registrar: state.officer.name,
+            status: "Registered",
+            details: data.details || "Filed via Civil Registry.",
+          });
+          const mapped = mapCivil(created);
+          setState((s) => ({ ...s, civilCases: [mapped, ...s.civilCases] }));
+          addAudit(
+            "Civil Matter Filed",
+            mapped.id,
+            state.officer.name,
+            "—",
+            "Civil Cases & Registry"
+          );
+          closeModal();
+          toast(`Civil matter ${mapped.id} registered!`, "success");
+        } catch (err) {
+          handleApiError(err, "Failed to register civil matter.");
+        }
       };
-      setState((s) => ({
-        ...s,
-        civilCases: [entry, ...s.civilCases],
-        auditLog: [
-          {
-            action: "Civil Matter Filed",
-            target: id,
-            recordedBy: s.officer.name,
-            approvedBy: s.officer.name,
-            deletedBy: "—",
-            source: "Civil Cases & Registry",
-            time: nowTime(),
-          } satisfies AuditEntry,
-          ...s.auditLog,
-        ],
-      }));
-      closeModal();
-      toast(`Civil matter ${id} registered!`, "success");
+      void run();
     },
-    [state.civilCases.length, state.officer.name, closeModal, toast]
+    [state.officer.name, closeModal, addAudit, toast, handleApiError]
   );
 
   const reassignDormant = useCallback(
     (id: string) => {
-      setState((s) => {
-        const idx = s.dormantCases.findIndex((x) => x.id === id);
-        if (idx === -1) return s;
-        const avail = s.officersRoster.find((o) => o.activeCases === 0) ?? s.officersRoster[0];
-        if (!avail) {
-          window.setTimeout(() => toast("No available officers to assign.", "warning"), 0);
-          return s;
+      const item = state.dormantCases.find((x) => x.id === id);
+      if (!item) return;
+      const avail =
+        state.officersRoster.find((o) => o.activeCases === 0) ?? state.officersRoster[0];
+      const assignedTeam = avail ? `${avail.name} (${avail.unit})` : state.officer.name;
+
+      const run = async () => {
+        try {
+          const created = await casesApi.create({
+            type: `${item.title} (Reactivated)`,
+            source: "Dormant Recovery",
+            arrestStatus: "Under Investigation",
+            location: "See original file",
+            prosecutor: "Pending",
+            defenseLawyer: "None",
+            assignedTeam,
+            department: "CID Review",
+            statement: `Reactivated from Dormant Queue (${item.id}). Missing item: ${item.missing}`,
+            recordedBy: state.officer.name,
+          });
+          if (item.apiId != null) {
+            await dormantApi.delete(item.apiId);
+          }
+          const mapped = mapCase(created);
+          setState((s) => ({
+            ...s,
+            dormantCases: s.dormantCases.filter((x) => x.id !== id),
+            officersRoster: avail
+              ? s.officersRoster.map((o) =>
+                  o.id === avail.id ? { ...o, activeCases: o.activeCases + 1 } : o
+                )
+              : s.officersRoster,
+            cases: [mapped, ...s.cases],
+          }));
+          addAudit(
+            "Dormant Reactivated",
+            `${item.id} → ${assignedTeam}`,
+            state.officer.name,
+            "—",
+            "Dormant & Unresolved"
+          );
+          toast(`${item.id} reactivated and moved to active cases!`, "success");
+        } catch (err) {
+          handleApiError(err, "Failed to reactivate dormant case.");
         }
-        const item = s.dormantCases[idx];
-        const dormantCases = s.dormantCases.filter((_, i) => i !== idx);
-        const officersRoster = s.officersRoster.map((o) =>
-          o.id === avail.id ? { ...o, activeCases: o.activeCases + 1 } : o
-        );
-        const newCase: CaseRecord = {
-          id: item.id,
-          type: item.title + " (Reactivated)",
-          source: "Dormant Recovery",
-          date: nowTime(),
-          location: "See original file",
-          arrestStatus: "Under Investigation",
-          appearanceDate: "TBD",
-          prosecutor: "Pending",
-          defenseLawyer: "None",
-          assignedTeam: `${avail.name} (${avail.unit})`,
-          department: "CID Review",
-          statement: `Reactivated from Dormant Queue. Missing item: ${item.missing}`,
-          files: [],
-          recordedBy: s.officer.name,
-        };
-        window.setTimeout(() => {
-          toast(`${item.id} re-assigned to ${avail.name} and moved to active cases!`, "success");
-        }, 0);
-        return {
-          ...s,
-          dormantCases,
-          officersRoster,
-          cases: [newCase, ...s.cases],
-          auditLog: [
-            {
-              action: "Dormant Reactivated",
-              target: `${item.id} → ${avail.name}`,
-              recordedBy: s.officer.name,
-              approvedBy: s.officer.name,
-              deletedBy: "—",
-              source: "Dormant & Unresolved",
-              time: nowTime(),
-            } satisfies AuditEntry,
-            ...s.auditLog,
-          ],
-        };
-      });
+      };
+      void run();
     },
-    [toast]
+    [state.dormantCases, state.officersRoster, state.officer.name, addAudit, toast, handleApiError]
   );
 
   const checkInGPS = useCallback(() => {
-    const push = (coords: string) => {
-      setState((s) => ({
-        ...s,
-        officer: { ...s.officer, status: "In Field" },
-        fieldLogs: [
-          {
-            officer: s.officer.name,
-            location: s.officer.unit + " Sector",
-            coords,
-            time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-          },
-          ...s.fieldLogs,
-        ],
-      }));
-      toast(`GPS recorded: ${coords}`, "success");
+    const push = (lat: number, lng: number) => {
+      const coords = `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+      const location = `${state.officer.unit} Sector`;
+      const run = async () => {
+        try {
+          const created = await fieldLogsApi.create({
+            officerName: state.officer.name,
+            location,
+            latitude: lat,
+            longitude: lng,
+            checkedAt: new Date().toISOString(),
+          });
+          setState((s) => ({
+            ...s,
+            officer: { ...s.officer, status: "In Field" },
+            fieldLogs: [mapFieldLog(created), ...s.fieldLogs],
+          }));
+          toast(`GPS recorded: ${coords}`, "success");
+        } catch (err) {
+          handleApiError(err, "Failed to record GPS check-in.");
+        }
+      };
+      void run();
     };
     if (typeof navigator !== "undefined" && navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(
-        (p) => push(`${p.coords.latitude.toFixed(4)}, ${p.coords.longitude.toFixed(4)}`),
-        () => push("-20.1842, 28.5610")
+        (p) => push(p.coords.latitude, p.coords.longitude),
+        () => push(-20.1842, 28.561)
       );
     } else {
-      push("-20.1842, 28.5610");
+      push(-20.1842, 28.561);
     }
-  }, [toast]);
+  }, [state.officer.name, state.officer.unit, toast, handleApiError]);
 
   const toggleBoardApproval = useCallback(
     (bmId: string) => {
-      setState((s) => {
-        const isSuper =
-          s.officer.role === "Super Admin" ||
-          s.officer.roles?.includes("Super Admin") ||
-          s.officer.roles?.includes("SUPER_ADMIN") ||
-          s.officer.permissions?.includes("admin:users");
-        if (!isSuper) {
-          window.setTimeout(() => toast("Only Super Admin can collect board sign-offs.", "danger"), 0);
-          return s;
+      const isSuper =
+        state.officer.role === "Super Admin" ||
+        state.officer.roles?.includes("Super Admin") ||
+        state.officer.roles?.includes("SUPER_ADMIN") ||
+        state.officer.permissions?.includes("board:manage");
+      if (!isSuper) {
+        toast("Only Super Admin can collect board sign-offs.", "danger");
+        return;
+      }
+      const bm = state.boardMembers.find((b) => b.id === bmId);
+      if (!bm) return;
+      const next = !bm.approved;
+      const run = async () => {
+        try {
+          if (bm.apiId != null) {
+            await boardApi.update(bm.apiId, { name: bm.name, role: bm.role, approved: next });
+          }
+          setState((s) => ({
+            ...s,
+            boardMembers: s.boardMembers.map((b) =>
+              b.id === bmId ? { ...b, approved: next } : b
+            ),
+          }));
+        } catch (err) {
+          handleApiError(err, "Failed to update board approval.");
         }
-        return {
-          ...s,
-          boardMembers: s.boardMembers.map((b) =>
-            b.id === bmId ? { ...b, approved: !b.approved } : b
-          ),
-        };
-      });
+      };
+      void run();
     },
-    [toast]
+    [state.officer, state.boardMembers, toast, handleApiError]
   );
 
   const initiateBoardDelete = useCallback(
     (caseId: string) => {
       const c = state.cases.find((x) => x.id === caseId);
       if (!c) return;
-      setModal({ type: "confirmDelete", caseId, title: `${c.id} (${c.type})`, sourceModule: "Criminal Cases" });
+      setModal({
+        type: "confirmDelete",
+        caseId,
+        title: `${c.id} (${c.type})`,
+        sourceModule: "Criminal Cases",
+      });
     },
     [state.cases]
   );
@@ -552,98 +1065,101 @@ export function PortalProvider({ children }: { children: ReactNode }) {
   const confirmDelete = useCallback(
     (caseId: string) => {
       closeModal();
-      setState((s) => {
-        const c = s.cases.find((x) => x.id === caseId);
-        if (!c) return s;
-        const count = s.boardMembers.filter((b) => b.approved).length;
-        return {
-          ...s,
-          cases: s.cases.filter((x) => x.id !== caseId),
-          cloudVault: [
-            {
-              id: "CVLT-" + Date.now(),
-              originalId: c.id,
-              title: c.type,
-              sourceModule: "Criminal Cases",
-              deletedBy: s.officer.name,
-              approvedBy: `${count}/5 Board Members`,
-              deletedAt: nowTime(),
-              type: "Case Record",
-            },
-            ...s.cloudVault,
-          ],
-          boardMembers: s.boardMembers.map((b) => ({ ...b, approved: false })),
-          auditLog: [
-            {
-              action: "Board-Approved Delete",
-              target: `${c.id} (${c.type})`,
-              recordedBy: s.officer.name,
-              approvedBy: `${count}/5 Board Members`,
-              deletedBy: s.officer.name,
-              source: "Super Admin & Vault",
-              time: nowTime(),
-            } satisfies AuditEntry,
-            ...s.auditLog,
-          ],
-        };
-      });
-      toast(`${caseId} moved to Cloud Backup Vault!`, "warning");
+      const c = state.cases.find((x) => x.id === caseId);
+      if (!c) return;
+      const count = state.boardMembers.filter((b) => b.approved).length;
+      const total = state.boardMembers.length || 5;
+      const approvalLabel = `${count}/${total} Board Members`;
+
+      const run = async () => {
+        try {
+          const vaultCreated = await vaultApi.create({
+            originalId: c.id,
+            title: c.type,
+            sourceModule: "Criminal Cases",
+            payload: { type: "Case Record", refNumber: c.id, statement: c.statement },
+            deletedByName: state.officer.name,
+            approvedByName: approvalLabel,
+            vaultDeletedAt: new Date().toISOString(),
+          });
+          if (c.apiId != null) {
+            await casesApi.delete(c.apiId);
+          }
+          // Reset board approvals in backend
+          await Promise.allSettled(
+            state.boardMembers
+              .filter((b) => b.approved && b.apiId != null)
+              .map((b) => boardApi.update(b.apiId!, { name: b.name, role: b.role, approved: false }))
+          );
+          setState((s) => ({
+            ...s,
+            cases: s.cases.filter((x) => x.id !== caseId),
+            cloudVault: [mapVault(vaultCreated), ...s.cloudVault],
+            boardMembers: s.boardMembers.map((b) => ({ ...b, approved: false })),
+          }));
+          addAudit(
+            "Board-Approved Delete",
+            `${c.id} (${c.type})`,
+            approvalLabel,
+            state.officer.name,
+            "Super Admin & Vault"
+          );
+          toast(`${caseId} moved to Cloud Backup Vault!`, "warning");
+        } catch (err) {
+          handleApiError(err, "Failed to move case to Cloud Vault.");
+        }
+      };
+      void run();
     },
-    [closeModal, toast]
+    [state.cases, state.boardMembers, state.officer.name, closeModal, addAudit, toast, handleApiError]
   );
 
   const restoreFromVault = useCallback(
     (vaultId: string) => {
-      setState((s) => {
-        const idx = s.cloudVault.findIndex((v) => v.id === vaultId);
-        if (idx === -1) return s;
-        const item = s.cloudVault[idx];
-        const cloudVault = s.cloudVault.filter((_, i) => i !== idx);
-        let cases = s.cases;
-        if (item.sourceModule === "Criminal Cases") {
-          cases = [
-            {
-              id: item.originalId,
-              type: item.title + " (Restored)",
+      const item = state.cloudVault.find((v) => v.id === vaultId);
+      if (!item) return;
+
+      const run = async () => {
+        try {
+          let restoredCase: CaseRecord | null = null;
+          if (item.sourceModule === "Criminal Cases") {
+            const created = await casesApi.create({
+              type: `${item.title} (Restored)`,
               source: "Cloud Vault Restore",
-              date: nowTime(),
-              location: "Restored from backup",
               arrestStatus: "Under Investigation",
-              appearanceDate: "TBD",
+              location: "Restored from backup",
               prosecutor: "Pending",
               defenseLawyer: "None",
               assignedTeam: "Unassigned",
               department: "Station Intake",
-              statement: "Restored from Cloud Backup Vault.",
-              files: [],
-              recordedBy: s.officer.name,
-            } satisfies CaseRecord,
-            ...s.cases,
-          ];
-        }
-        window.setTimeout(() => {
+              statement: `Restored from Cloud Backup Vault (original ref: ${item.originalId}).`,
+              recordedBy: state.officer.name,
+            });
+            restoredCase = mapCase(created);
+          }
+          if (item.apiId != null) {
+            await vaultApi.delete(item.apiId);
+          }
+          setState((s) => ({
+            ...s,
+            cloudVault: s.cloudVault.filter((v) => v.id !== vaultId),
+            cases: restoredCase ? [restoredCase, ...s.cases] : s.cases,
+          }));
+          addAudit(
+            "Restored from Vault",
+            `${item.originalId} (${item.title})`,
+            state.officer.name,
+            "—",
+            item.sourceModule
+          );
           toast(`${item.originalId} restored to ${item.sourceModule}!`, "success");
-        }, 0);
-        return {
-          ...s,
-          cloudVault,
-          cases,
-          auditLog: [
-            {
-              action: "Restored from Vault",
-              target: `${item.originalId} (${item.title})`,
-              recordedBy: s.officer.name,
-              approvedBy: s.officer.name,
-              deletedBy: "—",
-              source: item.sourceModule,
-              time: nowTime(),
-            } satisfies AuditEntry,
-            ...s.auditLog,
-          ],
-        };
-      });
+        } catch (err) {
+          handleApiError(err, "Failed to restore item from vault.");
+        }
+      };
+      void run();
     },
-    [toast]
+    [state.cloudVault, state.officer.name, addAudit, toast, handleApiError]
   );
 
   const setPendingDeletionCaseId = useCallback((id: string) => {
@@ -667,10 +1183,12 @@ export function PortalProvider({ children }: { children: ReactNode }) {
     state,
     loggedIn,
     hydrated,
+    loadingData,
     toasts,
     modal,
     toast,
     hasPermission,
+    refreshData,
     openModal,
     closeModal,
     login,

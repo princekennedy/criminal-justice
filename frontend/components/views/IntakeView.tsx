@@ -12,7 +12,7 @@ function nowTime(): string {
 export function IntakeView() {
   const { state, createCase } = usePortal();
   const router = useRouter();
-  const refNum = `CR-2026-0${482 + state.cases.length - 3}`;
+  const refNum = `CR-${new Date().getFullYear()}-${String(1000 + state.cases.length + 1).padStart(4, "0")}`;
 
   const [source, setSource] = useState("Walk-In Report");
   const [type, setType] = useState("");

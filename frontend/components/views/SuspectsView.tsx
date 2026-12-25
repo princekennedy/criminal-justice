@@ -50,10 +50,16 @@ const BIOMETRICS: {
 ];
 
 export function SuspectsView() {
-  const { state, runBiometric } = usePortal();
+  const { state, runBiometric, loadingData } = usePortal();
   const [selectedId, setSelectedId] = useState(state.suspects[0]?.id ?? "");
   const s = state.suspects.find((x) => x.id === selectedId) ?? state.suspects[0];
-  if (!s) return null;
+  if (!s) {
+    return (
+      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-8 text-center text-xs text-slate-400">
+        {loadingData ? "Loading suspects from server…" : "No suspect records found in the database."}
+      </div>
+    );
+  }
 
   const repeat = s.priorArrests.length > 0;
 

@@ -69,7 +69,12 @@ export function DashboardView() {
             </button>
           </div>
           <div className="divide-y divide-slate-800">
-            {state.officersRoster.map((o) => (
+            {state.officersRoster.length === 0 ? (
+              <div className="px-4 py-6 text-center text-xs text-slate-500">
+                No active officers in directory yet.
+              </div>
+            ) : (
+              state.officersRoster.map((o) => (
               <div key={o.id} className="px-4 py-3 flex items-center justify-between">
                 <div>
                   <div className="text-xs font-bold text-white">
@@ -89,7 +94,8 @@ export function DashboardView() {
                   {o.activeCases === 0 ? "Available" : o.status}
                 </span>
               </div>
-            ))}
+              ))
+            )}
           </div>
         </div>
 
