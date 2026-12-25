@@ -1,0 +1,41 @@
+package com.shieldops.auth
+
+import com.shieldops.user.User
+import jakarta.validation.constraints.NotBlank
+import java.time.Instant
+
+data class LoginRequest(
+	@field:NotBlank val username: String,
+	@field:NotBlank val password: String,
+)
+
+data class UserResponse(
+	val id: Long,
+	val username: String,
+	val fullName: String?,
+	val badgeId: String?,
+	val unit: String?,
+	val photoUrl: String?,
+	val roles: List<String>,
+	val permissions: List<String>,
+) {
+	companion object {
+		fun of(user: User) = UserResponse(
+			id = user.id!!,
+			username = user.username,
+			fullName = user.fullName,
+			badgeId = user.badgeId,
+			unit = user.unit,
+			photoUrl = user.photoUrl,
+			roles = user.roles.map { it.name },
+			permissions = user.authorities.sorted(),
+		)
+	}
+}
+
+data class LoginResponse(
+	val accessToken: String,
+	val tokenType: String = "Bearer",
+	val expiresAt: Instant,
+	val user: UserResponse,
+)
