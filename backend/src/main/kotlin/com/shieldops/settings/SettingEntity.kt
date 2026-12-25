@@ -19,7 +19,7 @@ class Setting {
 	@Column(name = "`key`", length = 150)
 	var key: String = ""
 
-	@Column(nullable = false, columnDefinition = "TEXT")
+	@Column(name = "`value`", nullable = false, columnDefinition = "TEXT")
 	var value: String = ""
 
 	@Column(length = 500)
