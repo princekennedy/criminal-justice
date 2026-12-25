@@ -23,16 +23,17 @@ class JwtAuthenticationFilter(
 		val header = request.getHeader("Authorization")
 		if (header != null && header.startsWith("Bearer ") && SecurityContextHolder.getContext().authentication == null) {
 			val token = header.removePrefix("Bearer ").trim()
-			val claims = jwtService.parse(token)
-			val username = claims?.subject
+			val jwt = jwtService.parse(token)
+			val username = jwt?.subject
 			if (username != null) {
 				userRepository.findByUsername(username)
 					.filter { it.active }
 					.ifPresent { user ->
+						val principal = AuthenticatedUser.of(user)
 						val auth = UsernamePasswordAuthenticationToken.authenticated(
-							AuthenticatedUser.of(user),
+							principal,
 							null,
-							AuthenticatedUser.of(user).authorities(),
+							principal.authorities(),
 						)
 						SecurityContextHolder.getContext().authentication = auth
 					}

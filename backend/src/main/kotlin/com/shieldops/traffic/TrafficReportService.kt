@@ -1,7 +1,6 @@
 package com.shieldops.traffic
 
 import com.shieldops.common.NotFoundException
-import jakarta.validation.constraints.NotBlank
 import org.springframework.data.domain.Page
 import org.springframework.data.domain.Pageable
 import org.springframework.stereotype.Service

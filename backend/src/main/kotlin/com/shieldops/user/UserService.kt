@@ -30,7 +30,7 @@ class UserService(
 		}
 		val user = User().apply {
 			username = request.username
-			passwordHash = passwordEncoder.encode(request.password ?: "")
+			passwordHash = passwordEncoder.encode(request.password ?: "") ?: ""
 			fullName = request.fullName
 			badgeId = request.badgeId
 			unit = request.unit

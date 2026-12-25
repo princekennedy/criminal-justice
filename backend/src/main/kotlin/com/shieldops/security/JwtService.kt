@@ -5,6 +5,8 @@ import org.springframework.beans.factory.annotation.Value
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm
+import org.springframework.security.oauth2.jwt.JwsHeader
+import org.springframework.security.oauth2.jwt.Jwt
 import org.springframework.security.oauth2.jwt.JwtClaimsSet
 import org.springframework.security.oauth2.jwt.JwtDecoder
 import org.springframework.security.oauth2.jwt.JwtEncoder
@@ -22,8 +24,7 @@ class JwtService(
 	@Value("\${app.jwt.expiration-minutes}") private val expirationMinutes: Long,
 ) {
 
-	private val keyBytes = secret.toByteArray()
-	private val secretKey = SecretKeySpec(keyBytes, "HmacSHA256")
+	private val secretKey = SecretKeySpec(secret.toByteArray(), "HmacSHA256")
 
 	@Bean
 	fun jwtEncoder(): JwtEncoder =
@@ -46,7 +47,7 @@ class JwtService(
 			.build()
 
 		val parameters = JwtEncoderParameters.from(
-			org.springframework.security.oauth2.jose.jws.JwsHeader.with(MacAlgorithm.HS256).build(),
+			JwsHeader.with(MacAlgorithm.HS256).build(),
 			claims,
 		)
 		return jwtEncoder().encode(parameters).tokenValue
@@ -54,9 +55,9 @@ class JwtService(
 
 	fun expirationMinutesForDisplay(): Long = expirationMinutes
 
-	fun parse(token: String): JwtClaimsSet? =
+	fun parse(token: String): Jwt? =
 		try {
-			jwtDecoder().decode(token).claims
+			jwtDecoder().decode(token)
 		} catch (e: Exception) {
 			null
 		}

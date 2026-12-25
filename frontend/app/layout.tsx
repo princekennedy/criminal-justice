@@ -3,6 +3,9 @@ import { Inter } from "next/font/google";
 import "@fortawesome/fontawesome-free/css/all.min.css";
 import "./globals.css";
 import { Providers } from "@/components/Providers";
+import { getApiUrl } from "@/lib/api";
+
+export const dynamic = "force-dynamic";
 
 const inter = Inter({
   variable: "--font-inter",
@@ -16,9 +19,15 @@ export const metadata: Metadata = {
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
+  const apiUrl = getApiUrl();
   return (
     <html lang="en" className={`${inter.variable} h-full antialiased`}>
       <body className="min-h-full bg-slate-950 text-slate-100">
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `window.__ENV__=${JSON.stringify({ API_URL: apiUrl })};`,
+          }}
+        />
         <Providers>{children}</Providers>
       </body>
     </html>
