@@ -16,7 +16,7 @@ import java.time.Instant
 class Setting {
 
 	@Id
-	@Column(name = "key", length = 150)
+	@Column(name = "`key`", length = 150)
 	var key: String = ""
 
 	@Column(nullable = false, columnDefinition = "TEXT")

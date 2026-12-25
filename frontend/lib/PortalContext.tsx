@@ -39,6 +39,7 @@ interface PortalContextValue {
   toasts: ToastItem[];
   modal: ModalState;
   toast: (msg: string, type?: ToastType) => void;
+  hasPermission: (permission: string) => boolean;
   openModal: (modal: NonNullable<ModalState>) => void;
   closeModal: () => void;
   login: (email: string, password: string) => Promise<BackendUser>;
@@ -186,6 +187,11 @@ export function PortalProvider({ children }: { children: ReactNode }) {
       setToasts((t) => t.filter((x) => x.id !== id));
     }, 3400);
   }, []);
+
+  const hasPermission = useCallback(
+    (permission: string) => Boolean(state.officer.permissions?.includes(permission)),
+    [state.officer.permissions]
+  );
 
   const openModal = useCallback((m: NonNullable<ModalState>) => setModal(m), []);
   const closeModal = useCallback(() => setModal(null), []);
@@ -664,6 +670,7 @@ export function PortalProvider({ children }: { children: ReactNode }) {
     toasts,
     modal,
     toast,
+    hasPermission,
     openModal,
     closeModal,
     login,

@@ -47,5 +47,6 @@
   { "code": "board:manage", "description": "Manage board members (admin only)" },
   { "code": "vault:manage", "description": "Manage cloud vault (admin only)" },
   { "code": "audit:read", "description": "View audit logs (admin only)" },
-  { "code": "audit:create", "description": "Create audit log entries" }
+  { "code": "audit:create", "description": "Create audit log entries" },
+  { "code": "settings:manage", "description": "Manage application settings" }
 ]

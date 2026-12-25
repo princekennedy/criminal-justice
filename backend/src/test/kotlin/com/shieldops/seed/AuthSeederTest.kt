@@ -22,7 +22,7 @@ class AuthSeederTest {
 
 	@Test
 	fun `seeds super admin roles and permissions from json and is idempotent`() {
-		assertThat(permissionRepository.count()).isEqualTo(49)
+		assertThat(permissionRepository.count()).isEqualTo(50)
 		assertThat(roleRepository.count()).isEqualTo(4)
 
 		val superAdmin = roleRepository.findByCode("SUPER_ADMIN").orElseThrow()
@@ -41,7 +41,7 @@ class AuthSeederTest {
 		authSeeder.run(emptyArgs)
 		authSeeder.run(emptyArgs)
 
-		assertThat(permissionRepository.count()).isEqualTo(49)
+		assertThat(permissionRepository.count()).isEqualTo(50)
 		assertThat(roleRepository.count()).isEqualTo(4)
 		assertThat(userRepository.count()).isEqualTo(1)
 	}

@@ -16,7 +16,7 @@
       "fieldlogs:read", "fieldlogs:create", "fieldlogs:update", "fieldlogs:delete",
       "documents:read", "documents:upload", "documents:download", "documents:delete",
       "tasks:read", "tasks:create", "tasks:update", "tasks:delete",
-      "board:manage", "vault:manage", "audit:read", "audit:create"
+      "board:manage", "vault:manage", "audit:read", "audit:create", "settings:manage"
     ]
   },
   {
