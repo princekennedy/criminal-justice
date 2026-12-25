@@ -45,6 +45,7 @@ export interface LoginResponse {
 
 export interface OfficerRosterEntry {
   id: string;
+  apiId?: number;
   name: string;
   badge: string;
   unit: string;
@@ -213,6 +214,7 @@ export interface CloudVaultItem {
 }
 
 export interface AuditEntry {
+  apiId?: number;
   action: string;
   target: string;
   recordedBy: string;
@@ -227,6 +229,8 @@ export interface FieldLog {
   location: string;
   coords: string;
   time: string;
+  latitude?: number;
+  longitude?: number;
 }
 
 /* ---------- Admin / directory / settings ---------- */

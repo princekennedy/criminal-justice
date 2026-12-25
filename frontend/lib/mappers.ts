@@ -388,7 +388,7 @@ export function mapFieldLog(r: FieldLogResponse): FieldLog {
 }
 
 export function mapDirectoryOfficer(d: DirectoryOfficer, cases: CaseRecord[]): OfficerRosterEntry {
-  const name = d.fullName || d.username || d.badgeId || `Officer #${d.id}`;
+  const name = d.fullName || d.badgeId || `Officer #${d.id}`;
   return {
     id: `off-${d.id}`,
     apiId: d.id,
