@@ -1,17 +1,19 @@
 package com.shieldops.auth
 
 import com.shieldops.user.User
+import jakarta.validation.constraints.Email
 import jakarta.validation.constraints.NotBlank
 import java.time.Instant
 
 data class LoginRequest(
-	@field:NotBlank val username: String,
+	@field:NotBlank @field:Email val email: String,
 	@field:NotBlank val password: String,
 )
 
 data class UserResponse(
 	val id: Long,
 	val username: String,
+	val email: String,
 	val fullName: String?,
 	val badgeId: String?,
 	val unit: String?,
@@ -25,6 +27,7 @@ data class UserResponse(
 		fun of(user: User) = UserResponse(
 			id = user.id!!,
 			username = user.username,
+			email = user.email,
 			fullName = user.fullName,
 			badgeId = user.badgeId,
 			unit = user.unit,

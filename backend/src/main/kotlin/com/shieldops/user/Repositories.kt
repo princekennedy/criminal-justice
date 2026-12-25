@@ -6,7 +6,9 @@ import java.util.Optional
 
 interface UserRepository : JpaRepository<User, Long>, JpaSpecificationExecutor<User> {
 	fun findByUsername(username: String): Optional<User>
+	fun findByEmailIgnoreCase(email: String): Optional<User>
 	fun existsByUsername(username: String): Boolean
+	fun existsByEmailIgnoreCase(email: String): Boolean
 }
 
 interface RoleRepository : JpaRepository<Role, Long> {

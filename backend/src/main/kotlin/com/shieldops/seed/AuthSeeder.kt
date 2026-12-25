@@ -51,14 +51,17 @@ class AuthSeeder(
 
 		load("/seed/users.json").forEach { node ->
 			val username = node.string("username")
+			val email = node.string("email").trim().lowercase()
 			val user = userRepository.findByUsername(username).orElseGet {
 				User().apply {
 					this.username = username
+					this.email = email
 					passwordHash = node.optionalString("password")?.let { passwordEncoder.encode(it) }
 						?: node.optionalString("passwordHash")
 						?: throw IllegalStateException("Missing password or passwordHash for user '$username'")
 				}
 			}
+			user.email = email
 			user.fullName = node.optionalString("fullName")
 			user.badgeId = node.optionalString("badgeId")
 			user.unit = node.optionalString("unit")

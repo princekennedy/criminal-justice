@@ -37,8 +37,13 @@ class UserService(
 		if (userRepository.existsByUsername(request.username)) {
 			throw BadRequestException("Username '${request.username}' already exists")
 		}
+		val normalizedEmail = request.email.trim().lowercase()
+		if (userRepository.existsByEmailIgnoreCase(normalizedEmail)) {
+			throw BadRequestException("Email '$normalizedEmail' already exists")
+		}
 		val user = User().apply {
 			username = request.username
+			email = normalizedEmail
 			passwordHash = passwordEncoder.encode(request.password ?: "") ?: ""
 			fullName = request.fullName
 			badgeId = request.badgeId
@@ -54,6 +59,13 @@ class UserService(
 	@Transactional
 	fun updateUser(id: Long, request: UserUpdateRequest): User {
 		val user = getUser(id)
+		request.email?.let { raw ->
+			val normalizedEmail = raw.trim().lowercase()
+			if (!normalizedEmail.equals(user.email, ignoreCase = true) && userRepository.existsByEmailIgnoreCase(normalizedEmail)) {
+				throw BadRequestException("Email '$normalizedEmail' already exists")
+			}
+			user.email = normalizedEmail
+		}
 		request.fullName?.let { user.fullName = it }
 		request.badgeId?.let { user.badgeId = it }
 		request.unit?.let { user.unit = it }

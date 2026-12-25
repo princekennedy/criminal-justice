@@ -16,13 +16,19 @@ import org.hibernate.annotations.SQLRestriction
 @Entity
 @Table(
 	name = "users",
-	uniqueConstraints = [UniqueConstraint(columnNames = ["username"])],
+	uniqueConstraints = [
+		UniqueConstraint(columnNames = ["username"]),
+		UniqueConstraint(columnNames = ["email"]),
+	],
 )
 @SQLRestriction("deleted_at IS NULL")
 class User : AuditEntity() {
 
 	@Column(nullable = false, length = 100)
 	var username: String = ""
+
+	@Column(nullable = false, length = 255)
+	var email: String = ""
 
 	@Column(name = "password_hash", nullable = false)
 	var passwordHash: String = ""

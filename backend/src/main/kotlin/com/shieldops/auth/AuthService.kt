@@ -20,12 +20,12 @@ class AuthService(
 
 	@Transactional(readOnly = true)
 	fun login(request: LoginRequest): LoginResponse {
-		val user = userRepository.findByUsername(request.username)
-			.orElseThrow { BadRequestException("Invalid username or password") }
+		val user = userRepository.findByEmailIgnoreCase(request.email.trim())
+			.orElseThrow { BadRequestException("Invalid email or password") }
 
 		if (!user.active) throw BadRequestException("Account is disabled")
 		if (!passwordEncoder.matches(request.password, user.passwordHash)) {
-			throw BadRequestException("Invalid username or password")
+			throw BadRequestException("Invalid email or password")
 		}
 
 		val token = jwtService.issueToken(user.username, user.id!!, user.authorities)

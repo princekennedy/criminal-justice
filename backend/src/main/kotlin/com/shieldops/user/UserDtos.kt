@@ -1,10 +1,12 @@
 package com.shieldops.user
 
+import jakarta.validation.constraints.Email
 import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.Size
 
 data class UserRequest(
 	@field:NotBlank @field:Size(max = 100) val username: String,
+	@field:NotBlank @field:Email @field:Size(max = 255) val email: String,
 	val password: String? = null,
 	val fullName: String? = null,
 	val badgeId: String? = null,
@@ -16,6 +18,7 @@ data class UserRequest(
 )
 
 data class UserUpdateRequest(
+	@field:Email @field:Size(max = 255) val email: String? = null,
 	val fullName: String? = null,
 	val badgeId: String? = null,
 	val unit: String? = null,
@@ -41,6 +44,7 @@ data class RoleUpdateRequest(
 data class UserAdminResponse(
 	val id: Long,
 	val username: String,
+	val email: String,
 	val fullName: String?,
 	val badgeId: String?,
 	val unit: String?,
@@ -55,6 +59,7 @@ data class UserAdminResponse(
 		fun of(user: User) = UserAdminResponse(
 			id = user.id!!,
 			username = user.username,
+			email = user.email,
 			fullName = user.fullName,
 			badgeId = user.badgeId,
 			unit = user.unit,

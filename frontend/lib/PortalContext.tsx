@@ -7,15 +7,21 @@ import {
   useEffect,
   useRef,
   useState,
-  useSyncExternalStore,
   type ReactNode,
 } from "react";
-import { seedState } from "./seed";
+import {
+  authApi,
+  clearAccessToken,
+  getAccessToken,
+  setAccessToken,
+} from "./api";
 import type {
   AuditEntry,
+  BackendUser,
   BiometricType,
   CaseRecord,
   ModalState,
+  Officer,
   PortalState,
   ToastType,
 } from "./types";
@@ -35,15 +41,8 @@ interface PortalContextValue {
   toast: (msg: string, type?: ToastType) => void;
   openModal: (modal: NonNullable<ModalState>) => void;
   closeModal: () => void;
-  login: (payload: {
-    name: string;
-    badge: string;
-    unit: string;
-    role: string;
-    photo: string | null;
-  }) => void;
+  login: (email: string, password: string) => Promise<BackendUser>;
   logout: () => void;
-  resetDemo: () => void;
   toggleBreak: () => void;
   toggleClock: () => void;
   addAudit: (
@@ -69,26 +68,61 @@ interface PortalContextValue {
 
 const PortalContext = createContext<PortalContextValue | null>(null);
 
-const STORAGE_KEY = "shieldops-portal-v1";
-
-function loadPersisted(): { state: PortalState; loggedIn: boolean } | null {
-  if (typeof window === "undefined") return null;
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as { state?: PortalState; loggedIn?: boolean };
-    if (!parsed.state || typeof parsed.state !== "object") return null;
-    const seed = seedState();
-    return {
-      state: { ...seed, ...parsed.state, officer: { ...seed.officer, ...parsed.state.officer } },
-      loggedIn: !!parsed.loggedIn,
-    };
-  } catch {
-    return null;
-  }
+function emptyOfficer(): Officer {
+  return {
+    name: "",
+    badge: "",
+    role: "",
+    unit: "",
+    photo: null,
+    status: "Off Duty",
+    clockedIn: false,
+    onBreak: false,
+    shiftSeconds: 0,
+  };
 }
 
-const emptySubscribe = () => () => {};
+function emptyState(): PortalState {
+  return {
+    officer: emptyOfficer(),
+    officersRoster: [],
+    cases: [],
+    suspects: [],
+    victims: [],
+    evidence: [],
+    belongings: [],
+    trafficReports: [],
+    civilCases: [],
+    dormantCases: [],
+    boardMembers: [],
+    pendingDeletionCaseId: "",
+    cloudVault: [],
+    auditLog: [],
+    fieldLogs: [],
+  };
+}
+
+function mapUserToOfficer(user: BackendUser): Officer {
+  const primaryRole = user.roles[0] ?? "Officer";
+  return {
+    name: user.fullName || user.username || user.email,
+    badge: user.badgeId || "—",
+    role: primaryRole,
+    unit: user.unit || user.departmentName || "—",
+    photo: user.photoUrl,
+    status: "On Duty",
+    clockedIn: true,
+    onBreak: false,
+    shiftSeconds: 0,
+    apiId: user.id,
+    username: user.username,
+    email: user.email,
+    departmentId: user.departmentId,
+    departmentName: user.departmentName,
+    roles: user.roles,
+    permissions: user.permissions,
+  };
+}
 
 function nowTime(): string {
   return new Date().toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
@@ -104,25 +138,46 @@ function formatTime(secs: number): string {
 export { formatTime };
 
 export function PortalProvider({ children }: { children: ReactNode }) {
-  const [state, setState] = useState<PortalState>(() => loadPersisted()?.state ?? seedState());
-  const [loggedIn, setLoggedIn] = useState<boolean>(() => loadPersisted()?.loggedIn ?? false);
-  const hydrated = useSyncExternalStore(
-    emptySubscribe,
-    () => true,
-    () => false
-  );
+  const [state, setState] = useState<PortalState>(() => emptyState());
+  const [loggedIn, setLoggedIn] = useState<boolean>(false);
+  const [hydrated, setHydrated] = useState<boolean>(false);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [modal, setModal] = useState<ModalState>(null);
   const toastId = useRef(0);
 
-  // Persist (effects only run on the client)
+  // Restore session from backend using stored JWT access token
   useEffect(() => {
-    try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ state, loggedIn }));
-    } catch {
-      // storage full (large dataURL photos) — ignore
+    let active = true;
+    const token = getAccessToken();
+    if (!token) {
+      setHydrated(true);
+      return;
     }
-  }, [state, loggedIn]);
+
+    authApi
+      .me()
+      .then((user) => {
+        if (!active) return;
+        setState((s) => ({
+          ...s,
+          officer: mapUserToOfficer(user),
+        }));
+        setLoggedIn(true);
+      })
+      .catch(() => {
+        if (!active) return;
+        clearAccessToken();
+        setState(emptyState());
+        setLoggedIn(false);
+      })
+      .finally(() => {
+        if (active) setHydrated(true);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const toast = useCallback((msg: string, type: ToastType = "success") => {
     const id = ++toastId.current;
@@ -157,43 +212,28 @@ export function PortalProvider({ children }: { children: ReactNode }) {
   );
 
   const login = useCallback(
-    (payload: { name: string; badge: string; unit: string; role: string; photo: string | null }) => {
-      setState((s) => ({
-        ...s,
-        officer: {
-          ...s.officer,
-          name: payload.name,
-          badge: payload.badge,
-          unit: payload.unit,
-          role: payload.role,
-          photo: payload.photo ?? s.officer.photo,
-          status: "On Duty",
-          clockedIn: true,
-          onBreak: false,
-          shiftSeconds: 0,
-        },
-      }));
+    async (email: string, password: string): Promise<BackendUser> => {
+      const res = await authApi.login(email.trim(), password);
+      setAccessToken(res.accessToken);
+      const officer = mapUserToOfficer(res.user);
+      setState({
+        ...emptyState(),
+        officer,
+      });
       setLoggedIn(true);
-      toast(`Logged in as ${payload.name} (${payload.role})`, "success");
+      setHydrated(true);
+      toast(`Logged in as ${officer.name} (${officer.role})`, "success");
+      return res.user;
     },
     [toast]
   );
 
   const logout = useCallback(() => {
-    setLoggedIn(false);
-    setState((s) => ({
-      ...s,
-      officer: { ...s.officer, clockedIn: false, onBreak: false, status: "Off Duty" },
-    }));
-  }, []);
-
-  const resetDemo = useCallback(() => {
-    const fresh = seedState();
-    setState({ ...fresh, officer: { ...fresh.officer, photo: state.officer.photo } });
+    clearAccessToken();
     setLoggedIn(false);
     setModal(null);
-    toast("Demo data has been reset.", "info");
-  }, [state.officer.photo, toast]);
+    setState(emptyState());
+  }, []);
 
   const toggleBreak = useCallback(() => {
     setState((s) => {
@@ -204,7 +244,11 @@ export function PortalProvider({ children }: { children: ReactNode }) {
       const onBreak = !s.officer.onBreak;
       const status = onBreak ? "Out on Break" : "On Duty";
       window.setTimeout(
-        () => toast(onBreak ? "Out on Break — shift timer paused." : "Back On Duty — shift timer resumed.", onBreak ? "warning" : "success"),
+        () =>
+          toast(
+            onBreak ? "Out on Break — shift timer paused." : "Back On Duty — shift timer resumed.",
+            onBreak ? "warning" : "success"
+          ),
         0
       );
       return { ...s, officer: { ...s.officer, onBreak, status } };
@@ -241,7 +285,6 @@ export function PortalProvider({ children }: { children: ReactNode }) {
       window.setTimeout(() => {
         toast(`Auto-assigned ${unassigned.id} to ${avail.name}!`, "success");
       }, 0);
-      // audit added via effect-free direct call is awkward; add inline
       const auditEntry: AuditEntry = {
         action: "Auto-Assign Rotation",
         target: `${unassigned.id} → ${avail.name}`,
@@ -389,8 +432,12 @@ export function PortalProvider({ children }: { children: ReactNode }) {
       setState((s) => {
         const idx = s.dormantCases.findIndex((x) => x.id === id);
         if (idx === -1) return s;
-        const item = s.dormantCases[idx];
         const avail = s.officersRoster.find((o) => o.activeCases === 0) ?? s.officersRoster[0];
+        if (!avail) {
+          window.setTimeout(() => toast("No available officers to assign.", "warning"), 0);
+          return s;
+        }
+        const item = s.dormantCases[idx];
         const dormantCases = s.dormantCases.filter((_, i) => i !== idx);
         const officersRoster = s.officersRoster.map((o) =>
           o.id === avail.id ? { ...o, activeCases: o.activeCases + 1 } : o
@@ -467,7 +514,12 @@ export function PortalProvider({ children }: { children: ReactNode }) {
   const toggleBoardApproval = useCallback(
     (bmId: string) => {
       setState((s) => {
-        if (s.officer.role !== "Super Admin") {
+        const isSuper =
+          s.officer.role === "Super Admin" ||
+          s.officer.roles?.includes("Super Admin") ||
+          s.officer.roles?.includes("SUPER_ADMIN") ||
+          s.officer.permissions?.includes("admin:users");
+        if (!isSuper) {
           window.setTimeout(() => toast("Only Super Admin can collect board sign-offs.", "danger"), 0);
           return s;
         }
@@ -616,7 +668,6 @@ export function PortalProvider({ children }: { children: ReactNode }) {
     closeModal,
     login,
     logout,
-    resetDemo,
     toggleBreak,
     toggleClock,
     addAudit,

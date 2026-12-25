@@ -1,6 +1,7 @@
 [
   {
     "username": "admin",
+    "email": "admin@shieldops.gov",
     "passwordHash": "$2a$10$sTcmsq1JoL7deUVJCscBJ.o.70LNWsotI99Qf/Z1qbF0zN/Xk3bWK",
     "fullName": "System Administrator",
     "badgeId": "HQ-0001",

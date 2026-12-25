@@ -3,51 +3,41 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { usePortal } from "@/lib/PortalContext";
-import { Avatar } from "@/components/Avatar";
-
-const UNITS = [
-  "Central HQ Unit 01",
-  "Northside Precinct",
-  "Highway Patrol Division",
-  "Civil & Family Registry",
-];
-
-const ROLES = [
-  { value: "Super Admin", label: "Super Admin (Board Authority)" },
-  { value: "Officer", label: "Officer" },
-  { value: "Investigator", label: "Investigator" },
-];
+import { ApiError } from "@/lib/api";
 
 export default function LoginPage() {
-  const { login, loggedIn, hydrated, resetDemo } = usePortal();
+  const { login, loggedIn, hydrated } = usePortal();
   const router = useRouter();
 
-  const [name, setName] = useState("Cmdr. Tendai Moyo");
-  const [badge, setBadge] = useState("HQ-0091");
-  const [unit, setUnit] = useState(UNITS[0]);
-  const [role, setRole] = useState("Super Admin");
-  const [password, setPassword] = useState("••••••••••");
-  const [photo, setPhoto] = useState<string | null>(null);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
     if (hydrated && loggedIn) router.replace("/dashboard");
   }, [hydrated, loggedIn, router]);
 
-  const handlePhoto = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const f = e.target.files?.[0];
-    if (!f) return;
-    const r = new FileReader();
-    r.onload = (ev) => {
-      const result = (ev.target as FileReader | null)?.result;
-      if (typeof result === "string") setPhoto(result);
-    };
-    r.readAsDataURL(f);
-  };
-
-  const submit = (overrideRole?: string) => {
-    const effectiveRole = overrideRole ?? role;
-    login({ name: name.trim() || "Cmdr. Tendai Moyo", badge: badge.trim() || "HQ-0091", unit, role: effectiveRole, photo });
-    router.push(effectiveRole === "Super Admin" ? "/admin" : "/dashboard");
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setSubmitting(true);
+    try {
+      const user = await login(email, password);
+      const isSuperAdmin =
+        user.roles.includes("Super Admin") ||
+        user.roles.includes("SUPER_ADMIN") ||
+        user.permissions.includes("admin:users");
+      router.push(isSuperAdmin ? "/admin" : "/dashboard");
+    } catch (err) {
+      if (err instanceof ApiError) {
+        setError(err.message);
+      } else {
+        setError("Unable to reach authentication server. Please try again.");
+      }
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -107,158 +97,80 @@ export default function LoginPage() {
         </div>
 
         {/* Right Form Column */}
-        <div className="lg:col-span-3 p-6 sm:p-8">
-          <div className="mb-5">
+        <div className="lg:col-span-3 p-6 sm:p-8 flex flex-col justify-center">
+          <div className="mb-6">
             <h3 className="text-xl font-bold text-white">Authorized Portal Sign In</h3>
             <p className="text-xs text-slate-400 mt-1">
-              Select your station unit, role authority, and upload your badge photo.
+              Sign in with your issued email and password. Your badge, unit, role, and profile photo are loaded from
+              your account.
             </p>
           </div>
 
-          <form
-            className="space-y-4"
-            onSubmit={(e) => {
-              e.preventDefault();
-              submit();
-            }}
-          >
-            {/* Photo Upload */}
-            <div className="flex items-center gap-4 p-3 rounded-xl bg-slate-800/60 border border-slate-700">
-              <div className="relative shrink-0">
-                <Avatar
-                  name={name || "ID"}
-                  photo={photo}
-                  className="w-14 h-14 border-2 border-sky-500 !rounded-full text-sm"
-                />
-                <label
-                  htmlFor="login-photo-input"
-                  className="absolute -bottom-1 -right-1 w-6 h-6 bg-sky-600 hover:bg-sky-500 text-white rounded-full flex items-center justify-center cursor-pointer shadow transition"
-                >
-                  <i className="fa-solid fa-camera text-[10px]" />
-                </label>
-                <input
-                  id="login-photo-input"
-                  type="file"
-                  accept="image/*"
-                  className="hidden"
-                  onChange={handlePhoto}
-                />
+          <form className="space-y-4" onSubmit={submit}>
+            {error && (
+              <div className="p-3 rounded-xl bg-rose-950/70 border border-rose-500/50 text-rose-200 text-xs flex items-start gap-2">
+                <i className="fa-solid fa-triangle-exclamation mt-0.5 text-rose-400 shrink-0" />
+                <span>{error}</span>
               </div>
-              <div className="min-w-0">
-                <p className="text-xs font-semibold text-white">Officer Profile Photo</p>
-                <p className="text-[11px] text-slate-400">Upload JPG/PNG badge photo (optional for demo)</p>
-              </div>
-            </div>
+            )}
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-1">
-                  Station Unit
-                </label>
-                <select
-                  value={unit}
-                  onChange={(e) => setUnit(e.target.value)}
-                  className="w-full rounded-xl border border-slate-700 bg-slate-800 text-white px-3 py-2.5 text-sm focus:ring-2 focus:ring-sky-500 outline-none"
-                >
-                  {UNITS.map((u) => (
-                    <option key={u} value={u}>
-                      {u}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-1">
-                  Authority Role
-                </label>
-                <select
-                  value={role}
-                  onChange={(e) => setRole(e.target.value)}
-                  className="w-full rounded-xl border border-slate-700 bg-slate-800 text-white px-3 py-2.5 text-sm focus:ring-2 focus:ring-sky-500 outline-none"
-                >
-                  {ROLES.map((r) => (
-                    <option key={r.value} value={r.value}>
-                      {r.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-1">
-                  Full Name
-                </label>
-                <input
-                  type="text"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  required
-                  className="w-full rounded-xl border border-slate-700 bg-slate-800 text-white px-3 py-2.5 text-sm focus:ring-2 focus:ring-sky-500 outline-none"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-1">
-                  Badge ID
-                </label>
-                <input
-                  type="text"
-                  value={badge}
-                  onChange={(e) => setBadge(e.target.value)}
-                  required
-                  className="w-full rounded-xl border border-slate-700 bg-slate-800 text-white px-3 py-2.5 text-sm focus:ring-2 focus:ring-sky-500 outline-none"
-                />
-              </div>
+            <div>
+              <label
+                htmlFor="login-email"
+                className="block text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-1"
+              >
+                Email
+              </label>
+              <input
+                id="login-email"
+                type="email"
+                autoComplete="email"
+                placeholder="name@shieldops.gov"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                required
+                className="w-full rounded-xl border border-slate-700 bg-slate-800 text-white placeholder-slate-500 px-3 py-2.5 text-sm focus:ring-2 focus:ring-sky-500 outline-none"
+              />
             </div>
 
             <div>
-              <label className="block text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-1">
+              <label
+                htmlFor="login-password"
+                className="block text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-1"
+              >
                 Password
               </label>
               <input
+                id="login-password"
                 type="password"
+                autoComplete="current-password"
+                placeholder="Enter your password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required
-                className="w-full rounded-xl border border-slate-700 bg-slate-800 text-white px-3 py-2.5 text-sm focus:ring-2 focus:ring-sky-500 outline-none"
+                className="w-full rounded-xl border border-slate-700 bg-slate-800 text-white placeholder-slate-500 px-3 py-2.5 text-sm focus:ring-2 focus:ring-sky-500 outline-none"
               />
             </div>
 
             <button
               type="submit"
-              className="w-full bg-blue-600 hover:bg-blue-500 text-white font-semibold py-2.5 rounded-xl shadow-lg shadow-blue-600/20 transition flex items-center justify-center gap-2 text-sm"
+              disabled={submitting}
+              className="w-full bg-blue-600 hover:bg-blue-500 disabled:bg-blue-600/50 disabled:cursor-not-allowed text-white font-semibold py-2.5 rounded-xl shadow-lg shadow-blue-600/20 transition flex items-center justify-center gap-2 text-sm"
             >
-              <i className="fa-solid fa-right-to-bracket" /> Clock In &amp; Enter Portal
+              {submitting ? (
+                <>
+                  <i className="fa-solid fa-circle-notch fa-spin" /> Signing In…
+                </>
+              ) : (
+                <>
+                  <i className="fa-solid fa-right-to-bracket" /> Sign In &amp; Enter Portal
+                </>
+              )}
             </button>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              <button
-                type="button"
-                onClick={() => submit("Officer")}
-                className="bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-semibold py-2 rounded-xl text-xs transition flex items-center justify-center gap-1.5"
-              >
-                <i className="fa-solid fa-bolt text-sky-400" /> Quick Demo Login
-              </button>
-              <button
-                type="button"
-                onClick={() => submit("Super Admin")}
-                className="bg-rose-950/60 hover:bg-rose-900/70 border border-rose-700/60 text-rose-200 font-semibold py-2 rounded-xl text-xs transition flex items-center justify-center gap-1.5"
-              >
-                <i className="fa-solid fa-user-shield text-rose-400" /> Login as Super Admin
-              </button>
-            </div>
           </form>
 
-          <div className="mt-5 pt-4 border-t border-slate-800 flex items-center justify-between">
-            <button
-              onClick={() => {
-                resetDemo();
-              }}
-              className="text-[11px] text-slate-500 hover:text-slate-300 transition flex items-center gap-1.5"
-            >
-              <i className="fa-solid fa-rotate-left" /> Reset demo data
-            </button>
+          <div className="mt-6 pt-4 border-t border-slate-800 flex items-center justify-between">
+            <span className="text-[11px] text-slate-500">Protected by ShieldOps RBAC</span>
             <span className="text-[10px] text-slate-600">Bulawayo Command HQ • v3.0</span>
           </div>
         </div>

@@ -35,7 +35,7 @@ class AuthSeederTest {
 		assertThat(admin.authorities).containsExactlyInAnyOrderElementsOf(
 			permissionRepository.findAll().map { it.code }
 		)
-		assertThat(authService.login(LoginRequest("admin", "admin123")).user.username).isEqualTo("admin")
+		assertThat(authService.login(LoginRequest("admin@shieldops.gov", "admin123")).user.email).isEqualTo("admin@shieldops.gov")
 
 		val emptyArgs = DefaultApplicationArguments()
 		authSeeder.run(emptyArgs)

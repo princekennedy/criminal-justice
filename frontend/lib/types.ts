@@ -13,10 +13,34 @@ export interface Officer {
   /** backend user id */
   apiId?: number;
   username?: string;
-  /** role codes e.g. SUPER_ADMIN */
+  email?: string;
+  departmentId?: number | null;
+  departmentName?: string | null;
+  /** role names/codes e.g. Super Admin */
   roles?: string[];
   /** permission codes e.g. cases:read */
   permissions?: string[];
+}
+
+export interface BackendUser {
+  id: number;
+  username: string;
+  email: string;
+  fullName: string | null;
+  badgeId: string | null;
+  unit: string | null;
+  photoUrl: string | null;
+  departmentId: number | null;
+  departmentName: string | null;
+  roles: string[];
+  permissions: string[];
+}
+
+export interface LoginResponse {
+  accessToken: string;
+  tokenType: string;
+  expiresAt: string;
+  user: BackendUser;
 }
 
 export interface OfficerRosterEntry {
@@ -210,6 +234,7 @@ export interface FieldLog {
 export interface AdminUser {
   id: number;
   username: string;
+  email?: string;
   fullName: string | null;
   badgeId: string | null;
   unit: string | null;

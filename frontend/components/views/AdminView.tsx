@@ -11,7 +11,11 @@ export function AdminView() {
     setPendingDeletionCaseId,
   } = usePortal();
 
-  const isSuper = state.officer.role === "Super Admin";
+  const isSuper =
+    state.officer.role === "Super Admin" ||
+    state.officer.roles?.includes("Super Admin") ||
+    state.officer.roles?.includes("SUPER_ADMIN") ||
+    state.officer.permissions?.includes("admin:users");
   const approvedCount = state.boardMembers.filter((b) => b.approved).length;
   const canFinalize = isSuper && approvedCount >= 3;
   const target =
