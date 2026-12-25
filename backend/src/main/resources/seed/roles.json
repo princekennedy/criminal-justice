@@ -1,0 +1,68 @@
+[
+  {
+    "code": "SUPER_ADMIN",
+    "name": "Super Admin",
+    "description": "Full system access including board and vault",
+    "permissions": [
+      "admin:users",
+      "cases:read", "cases:create", "cases:update", "cases:delete",
+      "suspects:read", "suspects:create", "suspects:update", "suspects:delete",
+      "victims:read", "victims:create", "victims:update", "victims:delete",
+      "evidence:read", "evidence:create", "evidence:update", "evidence:delete",
+      "belongings:read", "belongings:create", "belongings:update", "belongings:delete",
+      "traffic:read", "traffic:create", "traffic:update", "traffic:delete",
+      "civil:read", "civil:create", "civil:update", "civil:delete",
+      "dormant:read", "dormant:create", "dormant:update", "dormant:delete",
+      "fieldlogs:read", "fieldlogs:create", "fieldlogs:update", "fieldlogs:delete",
+      "documents:read", "documents:upload", "documents:download", "documents:delete",
+      "tasks:read", "tasks:create", "tasks:update", "tasks:delete",
+      "board:manage", "vault:manage", "audit:read", "audit:create"
+    ]
+  },
+  {
+    "code": "OFFICER",
+    "name": "Officer",
+    "description": "Front-line officer: intake, cases, evidence, field logs",
+    "permissions": [
+      "cases:read", "cases:create", "cases:update",
+      "suspects:read", "suspects:create", "suspects:update",
+      "victims:read", "victims:create", "victims:update",
+      "evidence:read", "evidence:create", "evidence:update",
+      "belongings:read", "belongings:create", "belongings:update",
+      "traffic:read", "traffic:create", "traffic:update",
+      "civil:read", "civil:create", "civil:update",
+      "dormant:read", "dormant:create", "dormant:update",
+      "fieldlogs:read", "fieldlogs:create", "fieldlogs:update",
+      "documents:read", "documents:upload", "documents:download",
+      "tasks:read", "tasks:create", "tasks:update"
+    ]
+  },
+  {
+    "code": "DETECTIVE",
+    "name": "Detective",
+    "description": "Investigative access incl. suspects, biometrics, dormant cases",
+    "permissions": [
+      "cases:read", "cases:create", "cases:update",
+      "suspects:read", "suspects:create", "suspects:update",
+      "victims:read", "victims:create", "victims:update",
+      "evidence:read", "evidence:create", "evidence:update",
+      "belongings:read", "belongings:create", "belongings:update",
+      "traffic:read", "traffic:create", "traffic:update",
+      "dormant:read", "dormant:create", "dormant:update", "dormant:delete",
+      "fieldlogs:read", "fieldlogs:create", "fieldlogs:update",
+      "documents:read", "documents:upload", "documents:download",
+      "tasks:read", "tasks:create", "tasks:update"
+    ]
+  },
+  {
+    "code": "CIVIL_REGISTRAR",
+    "name": "Civil Registrar",
+    "description": "Civil registry: marriages, divorces, property disputes",
+    "permissions": [
+      "civil:read", "civil:create", "civil:update", "civil:delete",
+      "cases:read",
+      "documents:read", "documents:upload", "documents:download",
+      "tasks:read", "tasks:create", "tasks:update"
+    ]
+  }
+]
