@@ -24,6 +24,13 @@ class TrafficReportController(private val service: TrafficReportService) {
 	@PreAuthorize("hasAuthority('traffic:read')")
 	fun list(@PageableDefault(size = 20) pageable: Pageable): Page<TrafficReportResponse> = service.list(pageable)
 
+	@GetMapping("/verify")
+	@PreAuthorize("hasAuthority('traffic:read')")
+	fun verify(
+		@RequestParam(required = false) plate: String?,
+		@RequestParam(required = false) licenseNo: String?,
+	): TrafficVerificationResponse = service.verify(plate, licenseNo)
+
 	@GetMapping("/{id}")
 	@PreAuthorize("hasAuthority('traffic:read')")
 	fun get(@PathVariable id: Long): TrafficReportResponse = service.get(id)

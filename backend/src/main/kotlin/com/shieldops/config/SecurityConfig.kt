@@ -27,8 +27,13 @@ class SecurityConfig(
 	fun corsConfigurationSource(
 		@Value("\${app.cors.allowed-origins:http://localhost:3000}") allowedOrigins: String,
 	): CorsConfigurationSource {
+		val origins = allowedOrigins.split(",").map { it.trim() }.filter { it.isNotEmpty() }
 		val configuration = CorsConfiguration().apply {
-			this.allowedOrigins = allowedOrigins.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+			if (origins.contains("*")) {
+				allowedOriginPatterns = listOf("*")
+			} else {
+				this.allowedOrigins = origins
+			}
 			allowedMethods = listOf(
 				HttpMethod.GET.name(), HttpMethod.POST.name(), HttpMethod.PUT.name(),
 				HttpMethod.PATCH.name(), HttpMethod.DELETE.name(), HttpMethod.OPTIONS.name(),

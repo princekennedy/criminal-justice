@@ -29,6 +29,17 @@ data class TrafficReportRequest(
 	val insuranceStatus: String? = null,
 )
 
+data class TrafficVerificationResponse(
+	val found: Boolean,
+	val plate: String,
+	val licenseNo: String,
+	val regStatus: String?,
+	val licenseStatus: String?,
+	val reportRef: String?,
+	val location: String?,
+	val reportDate: String?,
+)
+
 data class TrafficReportResponse(
 	val id: Long,
 	val refNumber: String,
@@ -67,6 +78,26 @@ class TrafficReportService(private val repository: TrafficReportRepository) {
 
 	@Transactional(readOnly = true)
 	fun get(id: Long): TrafficReportResponse = TrafficReportResponse.of(find(id))
+
+	@Transactional(readOnly = true)
+	fun verify(plate: String?, licenseNo: String?): TrafficVerificationResponse {
+		val normalizedPlate = plate?.trim()?.uppercase()?.takeIf { it.isNotEmpty() }
+		val normalizedLicense = licenseNo?.trim()?.uppercase()?.takeIf { it.isNotEmpty() }
+		val match = repository.findAll().firstOrNull { report ->
+			(normalizedPlate != null && report.plate?.trim()?.uppercase() == normalizedPlate) ||
+				(normalizedLicense != null && report.licenseNo?.trim()?.uppercase() == normalizedLicense)
+		}
+		return TrafficVerificationResponse(
+			found = match != null,
+			plate = normalizedPlate.orEmpty(),
+			licenseNo = normalizedLicense.orEmpty(),
+			regStatus = match?.regStatus,
+			licenseStatus = match?.licenseStatus,
+			reportRef = match?.refNumber,
+			location = match?.location,
+			reportDate = match?.reportDate?.toString(),
+		)
+	}
 
 	@Transactional
 	fun create(request: TrafficReportRequest): TrafficReportResponse {

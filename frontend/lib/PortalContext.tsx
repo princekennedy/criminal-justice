@@ -11,24 +11,28 @@ import {
 } from "react";
 import {
   ApiError,
-  auditApi,
-  authApi,
-  belongingsApi,
-  boardApi,
-  casesApi,
-  civilApi,
+  auditService,
+  authService,
+  belongingsService,
+  boardService,
+  casesService,
+  civilService,
   clearAccessToken,
-  directoryApi,
-  dormantApi,
-  evidenceApi,
-  fieldLogsApi,
+  departmentsService,
+  directoryService,
+  documentsService,
+  dormantService,
+  evidenceService,
+  fieldLogsService,
   getAccessToken,
   setAccessToken,
-  suspectsApi,
-  trafficApi,
+  settingsService,
+  suspectsService,
+  trafficService,
   unwrapList,
-  vaultApi,
-  victimsApi,
+  userService,
+  vaultService,
+  victimsService,
   type BackendAuditLog,
   type BackendBelonging,
   type BackendBoardMember,
@@ -42,8 +46,15 @@ import {
   type BackendUserDirectoryEntry,
   type BackendVaultItem,
   type BackendVictim,
-} from "./api";
+  type DepartmentPayload,
+  type DepartmentUpdatePayload,
+  type RoleCreatePayload,
+  type RoleUpdatePayload,
+  type UserCreatePayload,
+  type UserUpdatePayload,
+} from "./services";
 import type {
+  AdminData,
   AuditEntry,
   BackendUser,
   Belonging,
@@ -62,6 +73,7 @@ import type {
   Suspect,
   ToastType,
   TrafficReport,
+  TrafficVerification,
   Victim,
 } from "./types";
 
@@ -73,6 +85,7 @@ export interface ToastItem {
 
 interface PortalContextValue {
   state: PortalState;
+  adminData: AdminData;
   loggedIn: boolean;
   hydrated: boolean;
   loadingData: boolean;
@@ -80,6 +93,8 @@ interface PortalContextValue {
   modal: ModalState;
   toast: (msg: string, type?: ToastType) => void;
   hasPermission: (permission: string) => boolean;
+  isSuperAdmin: boolean;
+  minBoardApprovals: number;
   refreshData: () => Promise<void>;
   openModal: (modal: NonNullable<ModalState>) => void;
   closeModal: () => void;
@@ -93,19 +108,31 @@ interface PortalContextValue {
     approvedBy?: string,
     deletedBy?: string,
     source?: string
-  ) => void;
+  ) => Promise<void>;
   autoAssignNext: () => void;
-  createCase: (c: CaseRecord) => void;
-  runBiometric: (suspectId: string, type: BiometricType) => void;
+  createCase: (c: CaseRecord, files?: File[]) => Promise<void>;
+  saveBiometric: (suspectId: string, type: BiometricType, value: string) => Promise<void>;
   markReturned: (id: string) => void;
   saveCivil: (data: { category: string; title: string; parties: string; details: string }) => void;
+  updateCivil: (data: CivilCase) => Promise<void>;
   reassignDormant: (id: string) => void;
   checkInGPS: () => void;
+  verifyTrafficRegistry: (plate: string, licenseNo: string) => Promise<TrafficVerification>;
   toggleBoardApproval: (bmId: string) => void;
   initiateBoardDelete: (caseId: string) => void;
   confirmDelete: (caseId: string) => void;
   restoreFromVault: (vaultId: string) => void;
   setPendingDeletionCaseId: (id: string) => void;
+  loadAdminData: () => Promise<void>;
+  createUser: (body: UserCreatePayload) => Promise<boolean>;
+  updateUser: (id: number, body: UserUpdatePayload) => Promise<boolean>;
+  deleteUser: (id: number) => Promise<boolean>;
+  createRole: (body: RoleCreatePayload) => Promise<boolean>;
+  updateRole: (id: number, body: RoleUpdatePayload) => Promise<boolean>;
+  createDepartment: (body: DepartmentPayload) => Promise<boolean>;
+  updateDepartment: (id: number, body: DepartmentUpdatePayload) => Promise<boolean>;
+  deleteDepartment: (id: number) => Promise<boolean>;
+  saveSetting: (key: string, value: string, description?: string) => Promise<boolean>;
 }
 
 const PortalContext = createContext<PortalContextValue | null>(null);
@@ -141,6 +168,7 @@ function emptyState(): PortalState {
     cloudVault: [],
     auditLog: [],
     fieldLogs: [],
+    settings: [],
   };
 }
 
@@ -365,6 +393,7 @@ function mapVault(v: BackendVaultItem): CloudVaultItem {
 
 function mapAudit(a: BackendAuditLog): AuditEntry {
   return {
+    apiId: a.id,
     action: a.action,
     target: a.target || "—",
     recordedBy: a.recordedBy || "—",
@@ -412,6 +441,13 @@ export { formatTime };
 
 export function PortalProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<PortalState>(() => emptyState());
+  const [adminData, setAdminData] = useState<AdminData>({
+    users: [],
+    roles: [],
+    permissions: [],
+    departments: [],
+    loading: false,
+  });
   const [loggedIn, setLoggedIn] = useState<boolean>(false);
   const [hydrated, setHydrated] = useState<boolean>(false);
   const [loadingData, setLoadingData] = useState<boolean>(false);
@@ -431,6 +467,15 @@ export function PortalProvider({ children }: { children: ReactNode }) {
     (permission: string) => Boolean(state.officer.permissions?.includes(permission)),
     [state.officer.permissions]
   );
+
+  const isSuperAdmin =
+    state.officer.roles?.includes("Super Admin") ||
+    state.officer.roles?.includes("SUPER_ADMIN") ||
+    hasPermission("admin:users");
+
+  const minBoardApprovals = Number(
+    state.settings.find((s) => s.key === "board.min_approvals")?.value || 3
+  ) || 3;
 
   const loadDomainData = useCallback(async (user: BackendUser) => {
     const perms = new Set(user.permissions || []);
@@ -452,8 +497,8 @@ export function PortalProvider({ children }: { children: ReactNode }) {
         auditRes,
         directoryRes,
       ] = await Promise.allSettled([
-        can("cases:read") ? casesApi.list() : Promise.resolve({ content: [] as BackendCase[] }),
-        can("suspects:read") ? suspectsApi.list() : Promise.resolve([] as BackendSuspect[]),
+        can("cases:read") ? casesService.list() : Promise.resolve({ content: [] as BackendCase[] }),
+        can("suspects:read") ? suspectsService.list() : Promise.resolve([] as BackendSuspect[]),
         can("victims:read") ? victimsApi.list() : Promise.resolve([] as BackendVictim[]),
         can("evidence:read") ? evidenceApi.list() : Promise.resolve([] as BackendEvidence[]),
         can("belongings:read") ? belongingsApi.list() : Promise.resolve([] as BackendBelonging[]),
@@ -709,7 +754,7 @@ export function PortalProvider({ children }: { children: ReactNode }) {
     const run = async () => {
       try {
         if (unassigned.apiId != null) {
-          await casesApi.update(unassigned.apiId, {
+          await casesService.update(unassigned.apiId, {
             refNumber: unassigned.id,
             type: unassigned.type,
             source: unassigned.source,
@@ -752,7 +797,7 @@ export function PortalProvider({ children }: { children: ReactNode }) {
     (c: CaseRecord) => {
       const run = async () => {
         try {
-          const created = await casesApi.create({
+          const created = await casesService.create({
             refNumber: c.id || undefined,
             type: c.type,
             source: c.source,
@@ -811,7 +856,7 @@ export function PortalProvider({ children }: { children: ReactNode }) {
         const run = async () => {
           try {
             if (target.apiId != null && target.apiCaseId != null) {
-              await suspectsApi.update(target.apiId, {
+              await suspectsService.update(target.apiId, {
                 refNumber: target.id,
                 caseId: target.apiCaseId,
                 name: target.name,
@@ -936,7 +981,7 @@ export function PortalProvider({ children }: { children: ReactNode }) {
 
       const run = async () => {
         try {
-          const created = await casesApi.create({
+          const created = await casesService.create({
             type: `${item.title} (Reactivated)`,
             source: "Dormant Recovery",
             arrestStatus: "Under Investigation",
@@ -1083,7 +1128,7 @@ export function PortalProvider({ children }: { children: ReactNode }) {
             vaultDeletedAt: new Date().toISOString(),
           });
           if (c.apiId != null) {
-            await casesApi.delete(c.apiId);
+            await casesService.delete(c.apiId);
           }
           // Reset board approvals in backend
           await Promise.allSettled(
@@ -1123,7 +1168,7 @@ export function PortalProvider({ children }: { children: ReactNode }) {
         try {
           let restoredCase: CaseRecord | null = null;
           if (item.sourceModule === "Criminal Cases") {
-            const created = await casesApi.create({
+            const created = await casesService.create({
               type: `${item.title} (Restored)`,
               source: "Cloud Vault Restore",
               arrestStatus: "Under Investigation",

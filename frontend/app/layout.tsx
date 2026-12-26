@@ -3,7 +3,7 @@ import { Inter } from "next/font/google";
 import "@fortawesome/fontawesome-free/css/all.min.css";
 import "./globals.css";
 import { Providers } from "@/components/Providers";
-import { getApiUrl } from "@/lib/api";
+import { getApiUrl } from "@/lib/services";
 
 export const dynamic = "force-dynamic";
 

@@ -1,6 +1,9 @@
 package com.shieldops.vault
 
+import com.shieldops.board.BoardMemberRepository
+import com.shieldops.common.BadRequestException
 import com.shieldops.common.NotFoundException
+import com.shieldops.settings.SettingRepository
 import jakarta.validation.constraints.NotBlank
 import org.springframework.data.domain.Page
 import org.springframework.data.domain.Pageable
@@ -42,7 +45,11 @@ data class VaultResponse(
 }
 
 @Service
-class VaultService(private val repository: CloudVaultRepository) {
+class VaultService(
+	private val repository: CloudVaultRepository,
+	private val boardRepository: BoardMemberRepository,
+	private val settingRepository: SettingRepository,
+) {
 
 	@Transactional(readOnly = true)
 	fun list(pageable: Pageable): Page<VaultResponse> =
@@ -53,6 +60,14 @@ class VaultService(private val repository: CloudVaultRepository) {
 
 	@Transactional
 	fun create(request: VaultRequest): VaultResponse {
+		if (request.sourceModule == "Criminal Cases") {
+			val minimum = settingRepository.findById("board.min_approvals").orElse(null)
+				?.value?.toIntOrNull() ?: 3
+			val approvals = boardRepository.findAll().count { it.approved }
+			if (approvals < minimum) {
+				throw BadRequestException("At least $minimum board member sign-offs are required before vault deletion")
+			}
+		}
 		val entity = CloudVaultEntity().apply {
 			vaultRef = request.vaultRef?.takeIf { it.isNotBlank() }
 				?: "CVLT-${(100..999).let { Random.nextInt(it.first, it.last + 1) }}"

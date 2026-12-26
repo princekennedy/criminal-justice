@@ -6,12 +6,14 @@
     image: criminal-backend:latest
     container_name: criminal-backend
     ports:
-      - "${SERVER_PORT:-8080}"
+      - "${SERVER_PORT:-8080}:8080"
     environment:
       SERVER_PORT: ${SERVER_PORT:-8080}
       SPRING_DATASOURCE_URL: ${SPRING_DATASOURCE_URL:-jdbc:postgresql://host.docker.internal:5432/criminal}
       SPRING_DATASOURCE_USERNAME: ${SPRING_DATASOURCE_USERNAME:-postgres}
       SPRING_DATASOURCE_PASSWORD: ${SPRING_DATASOURCE_PASSWORD:-postgres}
+      APP_JWT_SECRET: ${APP_JWT_SECRET:-change-me-in-production-please-use-a-long-random-secret-key-32bytes!}
+      APP_CORS_ALLOWED_ORIGINS: ${APP_CORS_ALLOWED_ORIGINS:-http://localhost:3000}
       MINIO_ENDPOINT: ${MINIO_ENDPOINT:-http://host.docker.internal:9000}
       MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-minioadmin}
       MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-minioadmin}

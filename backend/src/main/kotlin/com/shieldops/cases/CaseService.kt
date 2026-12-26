@@ -1,6 +1,7 @@
 package com.shieldops.cases
 
 import com.shieldops.common.NotFoundException
+import com.shieldops.settings.SettingRepository
 import jakarta.validation.constraints.NotBlank
 import org.springframework.data.domain.Page
 import org.springframework.data.domain.Pageable
@@ -53,7 +54,10 @@ data class CaseResponse(
 }
 
 @Service
-class CaseService(private val repository: CaseRepository) {
+class CaseService(
+	private val repository: CaseRepository,
+	private val settingRepository: SettingRepository,
+) {
 
 	@Transactional(readOnly = true)
 	fun list(pageable: Pageable): Page<CaseResponse> =
@@ -110,6 +114,9 @@ class CaseService(private val repository: CaseRepository) {
 	private fun find(id: Long): CaseEntity =
 		repository.findById(id).orElseThrow { NotFoundException("Case $id not found") }
 
-	private fun generateRefNumber(): String =
-		"CR-${Year.now().value}-${(1000..9999).let { Random.nextInt(it.first, it.last + 1) }}"
+	private fun generateRefNumber(): String {
+		val prefix = settingRepository.findById("cases.ref_prefix").orElse(null)?.value
+			?.trim()?.takeIf { it.isNotEmpty() } ?: "CR"
+		return "$prefix-${Year.now().value}-${(1000..9999).let { Random.nextInt(it.first, it.last + 1) }}"
+	}
 }

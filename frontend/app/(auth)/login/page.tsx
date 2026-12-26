@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { usePortal } from "@/lib/PortalContext";
-import { ApiError } from "@/lib/api";
+import { ApiError } from "@/lib/services";
 
 export default function LoginPage() {
   const { login, loggedIn, hydrated } = usePortal();
