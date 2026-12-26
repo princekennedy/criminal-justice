@@ -5,7 +5,7 @@ import { usePortal } from "@/lib/PortalContext";
 import type { CivilCase } from "@/lib/types";
 
 export function CivilView() {
-  const { state, openModal, saveCivil, hasPermission } = usePortal();
+  const { state, openModal, saveCivil, updateCivil, hasPermission } = usePortal();
   const canEdit = hasPermission("civil:update");
   const [q, setQ] = useState("");
   const [cat, setCat] = useState("All");
@@ -127,15 +127,38 @@ export function CivilView() {
         </div>
       )}
 
-      {editing && <EditCivilModal item={editing} onClose={() => setEditing(null)} onSave={saveCivil} />}
+      {editing && (
+        <EditCivilModal
+          item={editing}
+          onClose={() => setEditing(null)}
+          onSave={async (d) => {
+            await updateCivil(d as CivilCase);
+            setEditing(null);
+          }}
+        />
+      )}
     </>
   );
 }
 
-function EditCivilModal({ item, onClose, onSave }: { item: CivilCase; onClose: () => void; onSave: (d: Partial<CivilCase> & { category: string; title: string; parties: string; details: string }) => void }) {
+function EditCivilModal({
+  item,
+  onClose,
+  onSave,
+}: {
+  item: CivilCase;
+  onClose: () => void;
+  onSave: (d: Partial<CivilCase> & { category: string; title: string; parties: string; details: string }) => Promise<void>;
+}) {
   const [form, setForm] = useState({ category: item.category, title: item.title, parties: item.parties, ref: item.ref, registrar: item.registrar, status: item.status, details: item.details });
+  const [saving, setSaving] = useState(false);
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setForm({ ...form, [k]: e.target.value });
-  const submit = (e: React.FormEvent) => { e.preventDefault(); onSave({ id: item.id, apiId: item.apiId, ...form }); onClose(); };
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    await onSave({ id: item.id, apiId: item.apiId, ...form });
+    setSaving(false);
+  };
   return (
     <div className="fixed inset-0 z-[100] bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <form onSubmit={submit} className="bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl w-full max-w-xl p-6 space-y-4 text-slate-100 fade-in">
@@ -158,7 +181,7 @@ function EditCivilModal({ item, onClose, onSave }: { item: CivilCase; onClose: (
         <label className="block text-[11px] text-slate-400">Details / Notes<textarea value={form.details} onChange={set("details")} rows={4} className="mt-1 w-full rounded-xl bg-slate-800 border border-slate-700 px-3 py-2 text-xs text-white" /></label>
         <div className="flex justify-end gap-2 pt-1">
           <button type="button" onClick={onClose} className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold">Cancel</button>
-          <button type="submit" className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold">Save changes</button>
+          <button type="submit" disabled={saving} className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-semibold">{saving ? "Saving…" : "Save changes"}</button>
         </div>
       </form>
     </div>

@@ -147,7 +147,7 @@ export function Sidebar({ open, onClose, onLogout }: SidebarProps) {
                   const active = pathname === `/${item.view}`;
                   if (item.children) {
                     const parentActive = pathname.startsWith(`/${item.view}`);
-                    const expanded = userMenuOpen || parentActive;
+                    const expanded = userMenuOpen;
                     return (
                       <div key={item.view}>
                         <button
