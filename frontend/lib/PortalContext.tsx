@@ -208,10 +208,6 @@ function formatIsoTime(value?: string | null): string {
   return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 }
 
-function nowTime(): string {
-  return new Date().toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
-}
-
 function formatTime(secs: number): string {
   const h = String(Math.floor(secs / 3600)).padStart(2, "0");
   const m = String(Math.floor((secs % 3600) / 60)).padStart(2, "0");
@@ -496,34 +492,36 @@ export function PortalProvider({ children }: { children: ReactNode }) {
         vaultRes,
         auditRes,
         directoryRes,
+        settingsRes,
       ] = await Promise.allSettled([
         can("cases:read") ? casesService.list() : Promise.resolve({ content: [] as BackendCase[] }),
         can("suspects:read") ? suspectsService.list() : Promise.resolve([] as BackendSuspect[]),
         can("victims:read") ? victimsService.list() : Promise.resolve([] as BackendVictim[]),
-        can("evidence:read") ? evidenceApi.list() : Promise.resolve([] as BackendEvidence[]),
-        can("belongings:read") ? belongingsApi.list() : Promise.resolve([] as BackendBelonging[]),
+        can("evidence:read") ? evidenceService.list() : Promise.resolve([] as BackendEvidence[]),
+        can("belongings:read") ? belongingsService.list() : Promise.resolve([] as BackendBelonging[]),
         can("traffic:read")
-          ? trafficApi.list()
+          ? trafficService.list()
           : Promise.resolve({ content: [] as BackendTrafficReport[] }),
         can("civil:read")
-          ? civilApi.list()
+          ? civilService.list()
           : Promise.resolve({ content: [] as BackendCivilCase[] }),
         can("dormant:read")
-          ? dormantApi.list()
+          ? dormantService.list()
           : Promise.resolve({ content: [] as BackendDormantCase[] }),
         can("fieldlogs:read")
-          ? fieldLogsApi.list()
+          ? fieldLogsService.list()
           : Promise.resolve({ content: [] as BackendFieldLog[] }),
         can("board:manage")
-          ? boardApi.list()
+          ? boardService.list()
           : Promise.resolve({ content: [] as BackendBoardMember[] }),
         can("vault:manage")
-          ? vaultApi.list()
+          ? vaultService.list()
           : Promise.resolve({ content: [] as BackendVaultItem[] }),
         can("audit:read")
-          ? auditApi.list()
+          ? auditService.list()
           : Promise.resolve({ content: [] as BackendAuditLog[] }),
-        directoryApi.officers(),
+        directoryService.officers(),
+        settingsService.list(),
       ]);
 
       const rawCases =
@@ -580,6 +578,7 @@ export function PortalProvider({ children }: { children: ReactNode }) {
         directoryRes.status === "fulfilled"
           ? mapRoster(directoryRes.value, mappedCases)
           : [];
+      const mappedSettings = settingsRes.status === "fulfilled" ? settingsRes.value : [];
 
       setState((s) => ({
         ...s,
@@ -597,6 +596,7 @@ export function PortalProvider({ children }: { children: ReactNode }) {
         boardMembers: mappedBoard,
         cloudVault: mappedVault,
         auditLog: mappedAudit,
+        settings: mappedSettings,
         pendingDeletionCaseId: s.pendingDeletionCaseId || mappedCases[0]?.id || "",
       }));
     } finally {
@@ -606,7 +606,7 @@ export function PortalProvider({ children }: { children: ReactNode }) {
 
   const refreshData = useCallback(async () => {
     try {
-      const user = await authApi.me();
+      const user = await authService.me();
       await loadDomainData(user);
     } catch {
       // ignore if session expired
@@ -622,7 +622,7 @@ export function PortalProvider({ children }: { children: ReactNode }) {
       return;
     }
 
-    authApi
+    authService
       .me()
       .then(async (user) => {
         if (!active) return;
@@ -657,29 +657,21 @@ export function PortalProvider({ children }: { children: ReactNode }) {
   );
 
   const addAudit = useCallback(
-    (action: string, target: string, approvedBy?: string, deletedBy?: string, source?: string) => {
-      const entry: AuditEntry = {
-        action,
-        target,
-        recordedBy: state.officer.name,
-        approvedBy: approvedBy || "Pending / N/A",
-        deletedBy: deletedBy || "—",
-        source: source || "—",
-        time: nowTime(),
-      };
-      setState((s) => ({ ...s, auditLog: [entry, ...s.auditLog] }));
-      if (state.officer.permissions?.includes("audit:create")) {
-        void auditApi
-          .create({
-            action,
-            target,
-            recordedBy: entry.recordedBy,
-            approvedBy: entry.approvedBy,
-            deletedBy: entry.deletedBy,
-            source: entry.source,
-            logTime: new Date().toISOString(),
-          })
-          .catch(() => {});
+    async (action: string, target: string, approvedBy?: string, deletedBy?: string, source?: string) => {
+      if (!state.officer.permissions?.includes("audit:create")) return;
+      try {
+        const created = await auditService.create({
+          action,
+          target,
+          recordedBy: state.officer.name,
+          approvedBy: approvedBy || "Pending / N/A",
+          deletedBy: deletedBy || "—",
+          source: source || "—",
+          logTime: new Date().toISOString(),
+        });
+        setState((s) => ({ ...s, auditLog: [mapAudit(created), ...s.auditLog] }));
+      } catch {
+        // audit must not block the primary operation
       }
     },
     [state.officer.name, state.officer.permissions]
@@ -687,7 +679,7 @@ export function PortalProvider({ children }: { children: ReactNode }) {
 
   const login = useCallback(
     async (email: string, password: string): Promise<BackendUser> => {
-      const res = await authApi.login(email.trim(), password);
+      const res = await authService.login(email.trim(), password);
       setAccessToken(res.accessToken);
       const officer = mapUserToOfficer(res.user);
       setState({ ...emptyState(), officer });
@@ -705,6 +697,7 @@ export function PortalProvider({ children }: { children: ReactNode }) {
     setLoggedIn(false);
     setModal(null);
     setState(emptyState());
+    setAdminData({ users: [], roles: [], permissions: [], departments: [], loading: false });
   }, []);
 
   const toggleBreak = useCallback(() => {
@@ -778,7 +771,7 @@ export function PortalProvider({ children }: { children: ReactNode }) {
             c.id === unassigned.id ? { ...c, assignedTeam: newTeam } : c
           ),
         }));
-        addAudit(
+        await addAudit(
           "Auto-Assign Rotation",
           `${unassigned.id} → ${avail.name}`,
           "System Rotation",
@@ -794,11 +787,10 @@ export function PortalProvider({ children }: { children: ReactNode }) {
   }, [state.officersRoster, state.cases, toast, addAudit, handleApiError]);
 
   const createCase = useCallback(
-    (c: CaseRecord) => {
+    async (c: CaseRecord, files?: File[]) => {
       const run = async () => {
         try {
           const created = await casesService.create({
-            refNumber: c.id || undefined,
             type: c.type,
             source: c.source,
             arrestStatus: c.arrestStatus,
@@ -811,16 +803,22 @@ export function PortalProvider({ children }: { children: ReactNode }) {
             statement: c.statement,
             recordedBy: state.officer.name,
           });
+          const uploaded = files && files.length
+            ? await Promise.all(
+                files.map((file) => documentsService.upload("CASE", created.id, file))
+              )
+            : [];
           const mapped = mapCase(created);
+          mapped.files = uploaded.map((d) => d.fileName);
           setState((s) => ({
             ...s,
             cases: [mapped, ...s.cases],
             pendingDeletionCaseId: s.pendingDeletionCaseId || mapped.id,
           }));
-          addAudit(
+          await addAudit(
             "Case Created",
             `${mapped.id} (${mapped.type})`,
-            "Auto-Verified",
+            state.officer.name,
             "—",
             "New Case Intake"
           );
@@ -829,71 +827,68 @@ export function PortalProvider({ children }: { children: ReactNode }) {
           handleApiError(err, "Failed to save case.");
         }
       };
-      void run();
+      await run();
     },
     [state.officer.name, addAudit, toast, handleApiError]
   );
 
-  const runBiometric = useCallback(
-    (suspectId: string, type: BiometricType) => {
+  const saveBiometric = useCallback(
+    async (suspectId: string, type: BiometricType, value: string) => {
       const target = state.suspects.find((x) => x.id === suspectId);
-      if (!target) return;
-      toast(`Running ${type} biometric scan...`, "info");
-      window.setTimeout(() => {
-        const b = { ...target.biometrics };
-        if (type === "fingerprint")
-          b.fingerprint = {
-            captured: true,
-            hash: `FP-${Math.floor(1000 + Math.random() * 9000)}-ZRP`,
-          };
-        if (type === "facial")
-          b.facial = { captured: true, score: `${(93 + Math.random() * 6).toFixed(1)}% Match` };
-        if (type === "voice")
-          b.voice = { captured: true, id: `VP-${Math.floor(1000 + Math.random() * 9000)}-OK` };
-        if (type === "dna")
-          b.dna = { captured: true, kit: `DNA-${Math.floor(1000 + Math.random() * 9000)}-LAB` };
-
-        const run = async () => {
-          try {
-            if (target.apiId != null && target.apiCaseId != null) {
-              await suspectsService.update(target.apiId, {
-                refNumber: target.id,
-                caseId: target.apiCaseId,
-                name: target.name,
-                idNumber: target.idNumber,
-                dob: target.dob === "—" ? null : target.dob,
-                nextOfKin: target.nextOfKin,
-                photoUrl: target.photo,
-                biometrics: b as unknown as Record<string, unknown>,
-                priorArrests: target.priorArrests.map((p) => ({
-                  arrestDate: p.date === "—" ? null : p.date,
-                  charge: p.charge,
-                  outcome: p.outcome,
-                })),
-              });
-            }
-            setState((s) => ({
-              ...s,
-              suspects: s.suspects.map((x) =>
-                x.id === suspectId ? { ...x, biometrics: b } : x
-              ),
-            }));
-            addAudit(
-              "Biometric Scan",
-              `${suspectId} (${target.name}) (${type.toUpperCase()})`,
-              "System Verified",
-              "—",
-              "Accused & Biometrics"
-            );
-            toast(`${type.toUpperCase()} match confirmed!`, "success");
-          } catch (err) {
-            handleApiError(err, "Failed to update biometric record.");
-          }
-        };
-        void run();
-      }, 400);
+      if (!target || target.apiId == null || target.apiCaseId == null) {
+        toast("Suspect record is not linked to a server case.", "danger");
+        return;
+      }
+      const trimmed = value.trim();
+      if (!trimmed) {
+        toast("Enter the captured biometric reference before saving.", "warning");
+        return;
+      }
+      const fieldByType: Record<BiometricType, string> = {
+        fingerprint: "hash",
+        facial: "score",
+        voice: "id",
+        dna: "kit",
+      };
+      const b = {
+        ...target.biometrics,
+        [type]: { captured: true, [fieldByType[type]]: trimmed },
+      };
+      try {
+        const updated = await suspectsService.update(target.apiId, {
+          refNumber: target.id,
+          caseId: target.apiCaseId,
+          name: target.name,
+          idNumber: target.idNumber,
+          dob: target.dob === "—" ? null : target.dob,
+          nextOfKin: target.nextOfKin,
+          photoUrl: target.photo,
+          biometrics: b as unknown as Record<string, unknown>,
+          priorArrests: target.priorArrests.map((p) => ({
+            arrestDate: p.date === "—" ? null : p.date,
+            charge: p.charge,
+            outcome: p.outcome,
+          })),
+        });
+        const caseRefById = new Map(state.cases.map((c) => [c.apiId ?? -1, c.id]));
+        const mapped = mapSuspect(updated, caseRefById);
+        setState((s) => ({
+          ...s,
+          suspects: s.suspects.map((x) => (x.id === suspectId ? mapped : x)),
+        }));
+        await addAudit(
+          "Biometric Recorded",
+          `${suspectId} (${target.name}) (${type.toUpperCase()})`,
+          state.officer.name,
+          "—",
+          "Accused & Biometrics"
+        );
+        toast(`${type.toUpperCase()} record saved!`, "success");
+      } catch (err) {
+        handleApiError(err, "Failed to update biometric record.");
+      }
     },
-    [state.suspects, toast, addAudit, handleApiError]
+    [state.suspects, state.cases, state.officer.name, toast, addAudit, handleApiError]
   );
 
   const markReturned = useCallback(
@@ -904,7 +899,7 @@ export function PortalProvider({ children }: { children: ReactNode }) {
       const run = async () => {
         try {
           if (target.apiId != null && target.apiCaseId != null) {
-            await belongingsApi.update(target.apiId, {
+            await belongingsService.update(target.apiId, {
               refNumber: target.id,
               caseId: target.apiCaseId,
               suspectName: target.suspect,
@@ -922,7 +917,7 @@ export function PortalProvider({ children }: { children: ReactNode }) {
                 : b
             ),
           }));
-          addAudit(
+          await addAudit(
             "Property Returned",
             target.item,
             state.officer.name,
@@ -943,7 +938,7 @@ export function PortalProvider({ children }: { children: ReactNode }) {
     (data: { category: string; title: string; parties: string; details: string }) => {
       const run = async () => {
         try {
-          const created = await civilApi.create({
+          const created = await civilService.create({
             category: data.category,
             title: data.title || "New Civil Matter",
             parties: data.parties || "Recorded Parties",
@@ -953,7 +948,7 @@ export function PortalProvider({ children }: { children: ReactNode }) {
           });
           const mapped = mapCivil(created);
           setState((s) => ({ ...s, civilCases: [mapped, ...s.civilCases] }));
-          addAudit(
+          await addAudit(
             "Civil Matter Filed",
             mapped.id,
             state.officer.name,
@@ -969,6 +964,41 @@ export function PortalProvider({ children }: { children: ReactNode }) {
       void run();
     },
     [state.officer.name, closeModal, addAudit, toast, handleApiError]
+  );
+
+  const updateCivil = useCallback(
+    async (data: CivilCase) => {
+      if (data.apiId == null) {
+        toast("Civil record is not linked to a server record.", "danger");
+        return;
+      }
+      try {
+        const updated = await civilService.update(data.apiId, {
+          category: data.category,
+          title: data.title,
+          parties: data.parties,
+          registrar: data.registrar,
+          status: data.status,
+          details: data.details,
+        });
+        const mapped = mapCivil(updated);
+        setState((s) => ({
+          ...s,
+          civilCases: s.civilCases.map((x) => (x.apiId === mapped.apiId ? mapped : x)),
+        }));
+        await addAudit(
+          "Civil Matter Updated",
+          mapped.id,
+          state.officer.name,
+          "—",
+          "Civil Cases & Registry"
+        );
+        toast(`Civil matter ${mapped.id} updated!`, "success");
+      } catch (err) {
+        handleApiError(err, "Failed to update civil matter.");
+      }
+    },
+    [state.officer.name, addAudit, toast, handleApiError]
   );
 
   const reassignDormant = useCallback(
@@ -994,7 +1024,7 @@ export function PortalProvider({ children }: { children: ReactNode }) {
             recordedBy: state.officer.name,
           });
           if (item.apiId != null) {
-            await dormantApi.delete(item.apiId);
+            await dormantService.delete(item.apiId);
           }
           const mapped = mapCase(created);
           setState((s) => ({
@@ -1007,7 +1037,7 @@ export function PortalProvider({ children }: { children: ReactNode }) {
               : s.officersRoster,
             cases: [mapped, ...s.cases],
           }));
-          addAudit(
+          await addAudit(
             "Dormant Reactivated",
             `${item.id} → ${assignedTeam}`,
             state.officer.name,
@@ -1030,7 +1060,7 @@ export function PortalProvider({ children }: { children: ReactNode }) {
       const location = `${state.officer.unit} Sector`;
       const run = async () => {
         try {
-          const created = await fieldLogsApi.create({
+          const created = await fieldLogsService.create({
             officerName: state.officer.name,
             location,
             latitude: lat,
@@ -1049,15 +1079,27 @@ export function PortalProvider({ children }: { children: ReactNode }) {
       };
       void run();
     };
-    if (typeof navigator !== "undefined" && navigator.geolocation) {
-      navigator.geolocation.getCurrentPosition(
-        (p) => push(p.coords.latitude, p.coords.longitude),
-        () => push(-20.1842, 28.561)
-      );
-    } else {
-      push(-20.1842, 28.561);
+    if (typeof navigator === "undefined" || !navigator.geolocation) {
+      toast("Geolocation is unavailable on this device.", "warning");
+      return;
     }
+    navigator.geolocation.getCurrentPosition(
+      (p) => push(p.coords.latitude, p.coords.longitude),
+      () => toast("Could not obtain device GPS coordinates. Check location permissions.", "danger")
+    );
   }, [state.officer.name, state.officer.unit, toast, handleApiError]);
+
+  const verifyTrafficRegistry = useCallback(
+    async (plate: string, licenseNo: string): Promise<TrafficVerification> => {
+      try {
+        return await trafficService.verifyRegistry(plate, licenseNo);
+      } catch (err) {
+        handleApiError(err, "Failed to verify traffic registry.");
+        throw err;
+      }
+    },
+    [handleApiError]
+  );
 
   const toggleBoardApproval = useCallback(
     (bmId: string) => {
@@ -1076,7 +1118,7 @@ export function PortalProvider({ children }: { children: ReactNode }) {
       const run = async () => {
         try {
           if (bm.apiId != null) {
-            await boardApi.update(bm.apiId, { name: bm.name, role: bm.role, approved: next });
+            await boardService.update(bm.apiId, { name: bm.name, role: bm.role, approved: next });
           }
           setState((s) => ({
             ...s,
@@ -1118,7 +1160,7 @@ export function PortalProvider({ children }: { children: ReactNode }) {
 
       const run = async () => {
         try {
-          const vaultCreated = await vaultApi.create({
+          const vaultCreated = await vaultService.create({
             originalId: c.id,
             title: c.type,
             sourceModule: "Criminal Cases",
@@ -1134,7 +1176,7 @@ export function PortalProvider({ children }: { children: ReactNode }) {
           await Promise.allSettled(
             state.boardMembers
               .filter((b) => b.approved && b.apiId != null)
-              .map((b) => boardApi.update(b.apiId!, { name: b.name, role: b.role, approved: false }))
+              .map((b) => boardService.update(b.apiId!, { name: b.name, role: b.role, approved: false }))
           );
           setState((s) => ({
             ...s,
@@ -1142,7 +1184,7 @@ export function PortalProvider({ children }: { children: ReactNode }) {
             cloudVault: [mapVault(vaultCreated), ...s.cloudVault],
             boardMembers: s.boardMembers.map((b) => ({ ...b, approved: false })),
           }));
-          addAudit(
+          await addAudit(
             "Board-Approved Delete",
             `${c.id} (${c.type})`,
             approvalLabel,
@@ -1183,14 +1225,14 @@ export function PortalProvider({ children }: { children: ReactNode }) {
             restoredCase = mapCase(created);
           }
           if (item.apiId != null) {
-            await vaultApi.delete(item.apiId);
+            await vaultService.delete(item.apiId);
           }
           setState((s) => ({
             ...s,
             cloudVault: s.cloudVault.filter((v) => v.id !== vaultId),
             cases: restoredCase ? [restoredCase, ...s.cases] : s.cases,
           }));
-          addAudit(
+          await addAudit(
             "Restored from Vault",
             `${item.originalId} (${item.title})`,
             state.officer.name,
@@ -1211,6 +1253,117 @@ export function PortalProvider({ children }: { children: ReactNode }) {
     setState((s) => ({ ...s, pendingDeletionCaseId: id }));
   }, []);
 
+  const loadAdminData = useCallback(async () => {
+    if (!hasPermission("admin:users")) return;
+    setAdminData((d) => ({ ...d, loading: true }));
+    try {
+      const [uRes, rRes, pRes, dRes] = await Promise.allSettled([
+        userService.list(),
+        userService.listRoles(),
+        userService.listPermissions(),
+        departmentsService.list(),
+      ]);
+      setAdminData({
+        users: uRes.status === "fulfilled" ? unwrapList(uRes.value) : [],
+        roles: rRes.status === "fulfilled" ? rRes.value : [],
+        permissions: pRes.status === "fulfilled" ? pRes.value : [],
+        departments: dRes.status === "fulfilled" ? unwrapList(dRes.value) : [],
+        loading: false,
+      });
+    } finally {
+      setAdminData((d) => ({ ...d, loading: false }));
+    }
+  }, [hasPermission]);
+
+  const runAdminMutation = useCallback(
+    async (op: () => Promise<unknown>, successMsg: string, fallback: string): Promise<boolean> => {
+      try {
+        await op();
+        await loadAdminData();
+        toast(successMsg, "success");
+        return true;
+      } catch (err) {
+        handleApiError(err, fallback);
+        return false;
+      }
+    },
+    [loadAdminData, toast, handleApiError]
+  );
+
+  const createUser = useCallback(
+    (body: UserCreatePayload) =>
+      runAdminMutation(() => userService.create(body), "User created.", "Failed to create user."),
+    [runAdminMutation]
+  );
+
+  const updateUser = useCallback(
+    (id: number, body: UserUpdatePayload) =>
+      runAdminMutation(() => userService.update(id, body), "User updated.", "Failed to update user."),
+    [runAdminMutation]
+  );
+
+  const deleteUser = useCallback(
+    (id: number) =>
+      runAdminMutation(() => userService.delete(id), "User deleted.", "Failed to delete user."),
+    [runAdminMutation]
+  );
+
+  const createRole = useCallback(
+    (body: RoleCreatePayload) =>
+      runAdminMutation(() => userService.createRole(body), "Role created.", "Failed to create role."),
+    [runAdminMutation]
+  );
+
+  const updateRole = useCallback(
+    (id: number, body: RoleUpdatePayload) =>
+      runAdminMutation(() => userService.updateRole(id, body), "Role updated.", "Failed to update role."),
+    [runAdminMutation]
+  );
+
+  const createDepartment = useCallback(
+    (body: DepartmentPayload) =>
+      runAdminMutation(
+        () => departmentsService.create(body),
+        "Department created.",
+        "Failed to create department."
+      ),
+    [runAdminMutation]
+  );
+
+  const updateDepartment = useCallback(
+    (id: number, body: DepartmentUpdatePayload) =>
+      runAdminMutation(
+        () => departmentsService.update(id, body),
+        "Department updated.",
+        "Failed to update department."
+      ),
+    [runAdminMutation]
+  );
+
+  const deleteDepartment = useCallback(
+    (id: number) =>
+      runAdminMutation(
+        () => departmentsService.delete(id),
+        "Department deleted.",
+        "Failed to delete department."
+      ),
+    [runAdminMutation]
+  );
+
+  const saveSetting = useCallback(
+    (key: string, value: string, description?: string) =>
+      runAdminMutation(async () => {
+        const updated = await settingsService.upsert(key, { value, description });
+        setState((s) => ({
+          ...s,
+          settings: [...s.settings.filter((x) => x.key !== updated.key), updated].sort((a, b) =>
+            a.key.localeCompare(b.key)
+          ),
+        }));
+      }, `Setting ${key} saved.`, "Failed to save setting."),
+    [runAdminMutation]
+  );
+
   // Shift timer: tick once per second while clocked in and not on break
   useEffect(() => {
     if (!state.officer.clockedIn || state.officer.onBreak) return;
@@ -1226,6 +1379,7 @@ export function PortalProvider({ children }: { children: ReactNode }) {
 
   const value: PortalContextValue = {
     state,
+    adminData,
     loggedIn,
     hydrated,
     loadingData,
@@ -1233,6 +1387,8 @@ export function PortalProvider({ children }: { children: ReactNode }) {
     modal,
     toast,
     hasPermission,
+    isSuperAdmin,
+    minBoardApprovals,
     refreshData,
     openModal,
     closeModal,
@@ -1243,16 +1399,28 @@ export function PortalProvider({ children }: { children: ReactNode }) {
     addAudit,
     autoAssignNext,
     createCase,
-    runBiometric,
+    saveBiometric,
     markReturned,
     saveCivil,
+    updateCivil,
     reassignDormant,
     checkInGPS,
+    verifyTrafficRegistry,
     toggleBoardApproval,
     initiateBoardDelete,
     confirmDelete,
     restoreFromVault,
     setPendingDeletionCaseId,
+    loadAdminData,
+    createUser,
+    updateUser,
+    deleteUser,
+    createRole,
+    updateRole,
+    createDepartment,
+    updateDepartment,
+    deleteDepartment,
+    saveSetting,
   };
 
   return <PortalContext.Provider value={value}>{children}</PortalContext.Provider>;

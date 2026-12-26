@@ -1,13 +1,28 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { usePortal } from "@/lib/PortalContext";
 
-const NAV_SECTIONS: {
+interface NavChild {
+  view: string;
   label: string;
-  items: { view: string; label: string; icon: string; badge?: "dormant" | "vault"; justifyBetween?: boolean }[];
-}[] = [
+  icon: string;
+  permission?: string;
+}
+
+interface NavItem {
+  view: string;
+  label: string;
+  icon: string;
+  badge?: "dormant" | "vault";
+  justifyBetween?: boolean;
+  permission?: string;
+  children?: NavChild[];
+}
+
+const NAV_SECTIONS: { label: string; items: NavItem[] }[] = [
   {
     label: "Operations",
     items: [
@@ -30,8 +45,30 @@ const NAV_SECTIONS: {
   {
     label: "Governance & Audit",
     items: [
-      { view: "admin", label: "Super Admin & Vault", icon: "fa-user-shield", badge: "vault", justifyBetween: true },
+      {
+        view: "admin",
+        label: "Super Admin & Vault",
+        icon: "fa-user-shield",
+        badge: "vault",
+        justifyBetween: true,
+        permission: "board:manage",
+      },
+      {
+        view: "user-management",
+        label: "User Management",
+        icon: "fa-users-gear",
+        permission: "admin:users",
+        children: [
+          { view: "user-management/users", label: "Users", icon: "fa-user-group" },
+          { view: "user-management/roles", label: "Roles & Permissions", icon: "fa-user-tag" },
+          { view: "user-management/departments", label: "Departments", icon: "fa-building" },
+        ],
+      },
     ],
+  },
+  {
+    label: "Configuration",
+    items: [{ view: "settings", label: "Settings", icon: "fa-gear" }],
   },
 ];
 
@@ -43,9 +80,31 @@ interface SidebarProps {
 
 export function Sidebar({ open, onClose, onLogout }: SidebarProps) {
   const pathname = usePathname();
-  const { state } = usePortal();
+  const { state, hasPermission } = usePortal();
+  const [userMenuOpen, setUserMenuOpen] = useState(pathname.startsWith("/user-management"));
   const dormantCount = state.dormantCases.length;
   const vaultCount = state.cloudVault.length;
+
+  const visibleItems = (items: NavItem[]) =>
+    items.filter((item) => !item.permission || hasPermission(item.permission));
+
+  const renderBadge = (badge?: NavItem["badge"]) => {
+    if (badge === "dormant") {
+      return (
+        <span className="bg-amber-500/20 text-amber-300 border border-amber-500/40 px-1.5 py-0.5 rounded-full text-[10px] font-bold">
+          {dormantCount}
+        </span>
+      );
+    }
+    if (badge === "vault") {
+      return (
+        <span className="bg-rose-500/20 text-rose-300 border border-rose-500/40 px-1.5 py-0.5 rounded-full text-[10px] font-bold">
+          {vaultCount}
+        </span>
+      );
+    }
+    return null;
+  };
 
   return (
     <>
@@ -76,45 +135,91 @@ export function Sidebar({ open, onClose, onLogout }: SidebarProps) {
         </div>
 
         <nav className="flex-1 overflow-y-auto p-3 space-y-1 scrollbar-thin">
-          {NAV_SECTIONS.map((section) => (
-            <div key={section.label}>
-              <div className="px-3 pt-4 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                {section.label}
-              </div>
-              {section.items.map((item) => {
-                const active = pathname === `/${item.view}`;
-                const cls = `nav-btn w-full flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-medium transition ${
-                  item.justifyBetween ? "justify-between" : ""
-                } ${active ? "bg-blue-600 text-white shadow" : "text-slate-300 hover:bg-slate-800 hover:text-white"}`;
-                const badge =
-                  item.badge === "dormant" ? (
-                    <span className="bg-amber-500/20 text-amber-300 border border-amber-500/40 px-1.5 py-0.5 rounded-full text-[10px] font-bold">
-                      {dormantCount}
-                    </span>
-                  ) : item.badge === "vault" ? (
-                    <span className="bg-rose-500/20 text-rose-300 border border-rose-500/40 px-1.5 py-0.5 rounded-full text-[10px] font-bold">
-                      {vaultCount}
-                    </span>
-                  ) : null;
-                return (
-                  <Link key={item.view} href={`/${item.view}`} onClick={onClose} className={cls}>
-                    {item.justifyBetween ? (
-                      <>
-                        <span className="flex items-center gap-3">
+          {NAV_SECTIONS.map((section) => {
+            const items = visibleItems(section.items);
+            if (items.length === 0) return null;
+            return (
+              <div key={section.label}>
+                <div className="px-3 pt-4 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                  {section.label}
+                </div>
+                {items.map((item) => {
+                  const active = pathname === `/${item.view}`;
+                  if (item.children) {
+                    const parentActive = pathname.startsWith(`/${item.view}`);
+                    const expanded = userMenuOpen || parentActive;
+                    return (
+                      <div key={item.view}>
+                        <button
+                          type="button"
+                          onClick={() => setUserMenuOpen(!expanded)}
+                          className={`nav-btn w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs font-medium transition ${
+                            parentActive
+                              ? "bg-slate-800 text-white"
+                              : "text-slate-300 hover:bg-slate-800 hover:text-white"
+                          }`}
+                        >
+                          <span className="flex items-center gap-3">
+                            <i className={`fa-solid ${item.icon} w-4 text-center`} />
+                            {item.label}
+                          </span>
+                          <i
+                            className={`fa-solid fa-chevron-down text-[10px] transition-transform ${
+                              expanded ? "rotate-180" : ""
+                            }`}
+                          />
+                        </button>
+                        {expanded && (
+                          <div className="ml-4 mt-1 pl-3 border-l border-slate-700 space-y-1">
+                            {item.children
+                              .filter((c) => !c.permission || hasPermission(c.permission))
+                              .map((child) => {
+                                const childActive = pathname === `/${child.view}`;
+                                return (
+                                  <Link
+                                    key={child.view}
+                                    href={`/${child.view}`}
+                                    onClick={onClose}
+                                    className={`nav-btn flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-[11px] font-medium transition ${
+                                      childActive
+                                        ? "bg-blue-600 text-white shadow"
+                                        : "text-slate-400 hover:bg-slate-800 hover:text-white"
+                                    }`}
+                                  >
+                                    <i className={`fa-solid ${child.icon} w-3.5 text-center`} />
+                                    {child.label}
+                                  </Link>
+                                );
+                              })}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  }
+                  const cls = `nav-btn w-full flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-medium transition ${
+                    item.justifyBetween ? "justify-between" : ""
+                  } ${active ? "bg-blue-600 text-white shadow" : "text-slate-300 hover:bg-slate-800 hover:text-white"}`;
+                  const badge = renderBadge(item.badge);
+                  return (
+                    <Link key={item.view} href={`/${item.view}`} onClick={onClose} className={cls}>
+                      {item.justifyBetween ? (
+                        <>
+                          <span className="flex items-center gap-3">
+                            <i className={`fa-solid ${item.icon} w-4 text-center`} /> {item.label}
+                          </span>
+                          {badge}
+                        </>
+                      ) : (
+                        <>
                           <i className={`fa-solid ${item.icon} w-4 text-center`} /> {item.label}
-                        </span>
-                        {badge}
-                      </>
-                    ) : (
-                      <>
-                        <i className={`fa-solid ${item.icon} w-4 text-center`} /> {item.label}
-                      </>
-                    )}
-                  </Link>
-                );
-              })}
-            </div>
-          ))}
+                        </>
+                      )}
+                    </Link>
+                  );
+                })}
+              </div>
+            );
+          })}
         </nav>
 
         <div className="p-3 border-t border-slate-800 space-y-2">
