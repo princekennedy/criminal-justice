@@ -499,7 +499,7 @@ export function PortalProvider({ children }: { children: ReactNode }) {
       ] = await Promise.allSettled([
         can("cases:read") ? casesService.list() : Promise.resolve({ content: [] as BackendCase[] }),
         can("suspects:read") ? suspectsService.list() : Promise.resolve([] as BackendSuspect[]),
-        can("victims:read") ? victimsApi.list() : Promise.resolve([] as BackendVictim[]),
+        can("victims:read") ? victimsService.list() : Promise.resolve([] as BackendVictim[]),
         can("evidence:read") ? evidenceApi.list() : Promise.resolve([] as BackendEvidence[]),
         can("belongings:read") ? belongingsApi.list() : Promise.resolve([] as BackendBelonging[]),
         can("traffic:read")
