@@ -2,18 +2,31 @@
 
 import { useState } from "react";
 import { usePortal } from "@/lib/PortalContext";
+import type { TrafficVerification } from "@/lib/types";
 
 export function TrafficView() {
-  const { state, toast } = usePortal();
-  const [plate, setPlate] = useState("AFX-4821");
-  const [dl, setDl] = useState("DL-88412-ZW");
-  const [result, setResult] = useState<{ flagged: boolean; plate: string } | null>(null);
+  const { state, verifyTrafficRegistry, toast } = usePortal();
+  const [plate, setPlate] = useState("");
+  const [dl, setDl] = useState("");
+  const [result, setResult] = useState<TrafficVerification | null>(null);
+  const [verifying, setVerifying] = useState(false);
 
-  const verifyVehicle = () => {
-    const p = plate.trim().toUpperCase();
-    const flagged = p.includes("BAD") || p.includes("000");
-    setResult({ flagged, plate: p });
-    toast(`Registry check complete for ${p}`, flagged ? "danger" : "success");
+  const verifyVehicle = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!plate.trim() && !dl.trim()) {
+      toast("Enter a license plate or driver license number to verify.", "warning");
+      return;
+    }
+    setVerifying(true);
+    try {
+      const res = await verifyTrafficRegistry(plate, dl);
+      setResult(res);
+      toast(res.found ? `Registry record found (${res.reportRef}).` : "No matching registry record found.", res.found ? "success" : "warning");
+    } catch {
+      setResult(null);
+    } finally {
+      setVerifying(false);
+    }
   };
 
   return (
@@ -31,11 +44,11 @@ export function TrafficView() {
           <i className="fa-solid fa-magnifying-glass text-amber-400 mr-2" />
           Live Registry &amp; License Verification
         </h3>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <form onSubmit={verifyVehicle} className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <input
             value={plate}
             onChange={(e) => setPlate(e.target.value)}
-            placeholder="License Plate (e.g., AFX-4821)"
+            placeholder="License Plate"
             className="rounded-xl bg-slate-800 border border-slate-700 px-3 py-2 text-xs text-white font-mono"
           />
           <input
@@ -45,35 +58,37 @@ export function TrafficView() {
             className="rounded-xl bg-slate-800 border border-slate-700 px-3 py-2 text-xs text-white font-mono"
           />
           <button
-            onClick={verifyVehicle}
-            className="rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold py-2 px-4"
+            type="submit"
+            disabled={verifying}
+            className="rounded-xl bg-amber-600 hover:bg-amber-500 disabled:opacity-50 text-white text-xs font-bold py-2 px-4"
           >
             <i className="fa-solid fa-shield-check mr-1.5" />
-            Verify Registry &amp; License
+            {verifying ? "Verifying…" : "Verify Registry & License"}
           </button>
-        </div>
+        </form>
         {result && (
-          <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 flex flex-wrap gap-3 text-xs fade-in">
-            {result.flagged ? (
+          <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-2 text-xs fade-in">
+            {result.found ? (
               <>
-                <span className="px-2.5 py-1 rounded-full bg-rose-500/20 text-rose-300 font-bold">
-                  Expired / Unregistered
-                </span>
-                <span className="px-2.5 py-1 rounded-full bg-rose-500/20 text-rose-300 font-bold">
-                  Stolen Alert
-                </span>
+                <div className="flex flex-wrap gap-3">
+                  <span className="px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-300 font-bold">
+                    <i className="fa-solid fa-check mr-1" />
+                    Registration: {result.regStatus || "Not recorded"}
+                  </span>
+                  <span className="px-2.5 py-1 rounded-full bg-sky-500/20 text-sky-300 font-bold">
+                    <i className="fa-solid fa-id-card mr-1" />
+                    License: {result.licenseStatus || "Not recorded"}
+                  </span>
+                </div>
+                <div className="text-slate-400 font-mono">
+                  Report {result.reportRef} • {result.location || "—"} • {result.reportDate || "—"}
+                </div>
               </>
             ) : (
-              <>
-                <span className="px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-300 font-bold">
-                  <i className="fa-solid fa-check mr-1" />
-                  Legally Registered ({result.plate})
-                </span>
-                <span className="px-2.5 py-1 rounded-full bg-sky-500/20 text-sky-300 font-bold">
-                  <i className="fa-solid fa-id-card mr-1" />
-                  Valid License
-                </span>
-              </>
+              <div className="text-amber-300 font-semibold">
+                <i className="fa-solid fa-triangle-exclamation mr-1.5" />
+                No traffic registry record matches the supplied plate or license number.
+              </div>
             )}
           </div>
         )}

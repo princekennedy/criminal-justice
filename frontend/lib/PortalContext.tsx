@@ -110,7 +110,7 @@ interface PortalContextValue {
     source?: string
   ) => Promise<void>;
   autoAssignNext: () => void;
-  createCase: (c: CaseRecord, files?: File[]) => Promise<void>;
+  createCase: (c: CaseRecord, files?: File[]) => Promise<boolean>;
   saveBiometric: (suspectId: string, type: BiometricType, value: string) => Promise<void>;
   markReturned: (id: string) => void;
   saveCivil: (data: { category: string; title: string; parties: string; details: string }) => void;
@@ -803,13 +803,22 @@ export function PortalProvider({ children }: { children: ReactNode }) {
             statement: c.statement,
             recordedBy: state.officer.name,
           });
-          const uploaded = files && files.length
-            ? await Promise.all(
+          const canUpload = hasPermission("documents:upload");
+          let uploadedNames: string[] = [];
+          if (files?.length && canUpload) {
+            try {
+              const uploaded = await Promise.all(
                 files.map((file) => documentsService.upload("CASE", created.id, file))
-              )
-            : [];
+              );
+              uploadedNames = uploaded.map((d) => d.fileName);
+            } catch (err) {
+              handleApiError(err, "Case saved, but one or more documents failed to upload.");
+            }
+          } else if (files?.length) {
+            toast("Case saved without uploads: documents:upload permission required.", "warning");
+          }
           const mapped = mapCase(created);
-          mapped.files = uploaded.map((d) => d.fileName);
+          mapped.files = uploadedNames;
           setState((s) => ({
             ...s,
             cases: [mapped, ...s.cases],
@@ -823,13 +832,15 @@ export function PortalProvider({ children }: { children: ReactNode }) {
             "New Case Intake"
           );
           toast(`Case ${mapped.id} saved!`, "success");
+          return true;
         } catch (err) {
           handleApiError(err, "Failed to save case.");
+          return false;
         }
       };
-      await run();
+      return run();
     },
-    [state.officer.name, addAudit, toast, handleApiError]
+    [state.officer.name, hasPermission, addAudit, toast, handleApiError]
   );
 
   const saveBiometric = useCallback(

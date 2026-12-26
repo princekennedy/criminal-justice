@@ -5,32 +5,29 @@ import { useRouter } from "next/navigation";
 import { usePortal } from "@/lib/PortalContext";
 import type { CaseRecord } from "@/lib/types";
 
-function nowTime(): string {
-  return new Date().toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
-}
-
 export function IntakeView() {
   const { state, createCase } = usePortal();
   const router = useRouter();
-  const refNum = `CR-${new Date().getFullYear()}-${String(1000 + state.cases.length + 1).padStart(4, "0")}`;
 
   const [source, setSource] = useState("Walk-In Report");
   const [type, setType] = useState("");
   const [status, setStatus] = useState("In Custody - Pending Bail");
   const [location, setLocation] = useState("");
-  const [date, setDate] = useState("2026-12-28T09:00");
+  const [date, setDate] = useState("");
   const [prosecutor, setProsecutor] = useState("");
   const [statement, setStatement] = useState("");
   const [files, setFiles] = useState<FileList | null>(null);
   const [fileLabel, setFileLabel] = useState("Attach Documents / Evidence Photos");
+  const [submitting, setSubmitting] = useState(false);
 
-  const submit = (e: React.FormEvent) => {
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setSubmitting(true);
     const c: CaseRecord = {
-      id: refNum,
+      id: "",
       type,
       source,
-      date: nowTime(),
+      date: "",
       location,
       arrestStatus: status,
       appearanceDate: date.replace("T", " "),
@@ -42,8 +39,9 @@ export function IntakeView() {
       files: files ? Array.from(files).map((f) => f.name) : [],
       recordedBy: state.officer.name,
     };
-    createCase(c);
-    router.push("/dashboard");
+    const ok = await createCase(c, files ? Array.from(files) : []);
+    setSubmitting(false);
+    if (ok) router.push("/dashboard");
   };
 
   return (
@@ -55,8 +53,8 @@ export function IntakeView() {
       <form onSubmit={submit} className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between pb-3 border-b border-slate-800">
           <div>
-            <span className="text-[10px] uppercase text-slate-400">Auto-Generated Ref #</span>
-            <div className="text-lg font-mono font-extrabold text-sky-400">{refNum}</div>
+            <span className="text-[10px] uppercase text-slate-400">Case Reference</span>
+            <div className="text-xs text-slate-400">Assigned automatically by the server upon registration.</div>
           </div>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
@@ -149,10 +147,11 @@ export function IntakeView() {
         <div className="flex justify-end">
           <button
             type="submit"
-            className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold"
+            disabled={submitting}
+            className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white text-xs font-semibold"
           >
             <i className="fa-solid fa-check mr-1" />
-            Register Case {refNum}
+            {submitting ? "Registering…" : "Register Case"}
           </button>
         </div>
       </form>

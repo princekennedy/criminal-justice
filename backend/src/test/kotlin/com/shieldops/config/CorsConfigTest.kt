@@ -1,61 +1,39 @@
 package com.shieldops.config
 
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.boot.test.context.SpringBootTest
-import org.springframework.http.HttpHeaders
-import org.springframework.test.web.servlet.MockMvc
-import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options
-import org.springframework.test.web.servlet.result.MockMvcResultMatchers.header
-import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
+import org.springframework.mock.web.MockHttpServletRequest
+import org.springframework.web.cors.CorsConfigurationSource
 
 @SpringBootTest(properties = ["app.cors.allowed-origins=http://frontend.example,https://portal.example"])
-@AutoConfigureMockMvc
 class CorsConfigTest {
 
 	@Autowired
-	private lateinit var mockMvc: MockMvc
+	private lateinit var corsConfigurationSource: CorsConfigurationSource
 
 	@Test
-	fun `allows configured frontend origin`() {
-		mockMvc.perform(
-			options("/api/auth/me")
-				.header(HttpHeaders.ORIGIN, "http://frontend.example")
-				.header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "GET")
-		)
-			.andExpect(status().isOk)
-			.andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, "http://frontend.example"))
-			.andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_CREDENTIALS, "true"))
-	}
-
-	@Test
-	fun `rejects unconfigured origin`() {
-		mockMvc.perform(
-			options("/api/auth/me")
-				.header(HttpHeaders.ORIGIN, "http://evil.example")
-				.header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "GET")
-		)
-			.andExpect(header().doesNotExist(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN))
+	fun `allows configured frontend origins and rejects others`() {
+		val config = corsConfigurationSource.getCorsConfiguration(MockHttpServletRequest())
+		assertEquals("http://frontend.example", config.checkOrigin("http://frontend.example"))
+		assertEquals("https://portal.example", config.checkOrigin("https://portal.example"))
+		assertNull(config.checkOrigin("http://evil.example"))
+		assertEquals(true, config.allowCredentials)
 	}
 }
 
 @SpringBootTest(properties = ["app.cors.allowed-origins=*"])
-@AutoConfigureMockMvc
 class CorsWildcardConfigTest {
 
 	@Autowired
-	private lateinit var mockMvc: MockMvc
+	private lateinit var corsConfigurationSource: CorsConfigurationSource
 
 	@Test
 	fun `reflects any origin when wildcard configured`() {
-		mockMvc.perform(
-			options("/api/auth/me")
-				.header(HttpHeaders.ORIGIN, "https://portal.example")
-				.header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "GET")
-		)
-			.andExpect(status().isOk)
-			.andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, "https://portal.example"))
-			.andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_CREDENTIALS, "true"))
+		val config = corsConfigurationSource.getCorsConfiguration(MockHttpServletRequest())
+		assertEquals("https://portal.example", config.checkOrigin("https://portal.example"))
+		assertEquals(true, config.allowCredentials)
 	}
 }

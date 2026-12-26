@@ -24,34 +24,38 @@ const BIOMETRICS: {
     label: "Fingerprint Scan",
     icon: "fa-fingerprint",
     col: "text-sky-400",
-    meta: (s) => s.biometrics.fingerprint.hash || "Ready to scan",
+    meta: (s) => s.biometrics.fingerprint.hash || "Not recorded",
   },
   {
     key: "facial",
     label: "Facial Recognition",
     icon: "fa-face-viewfinder",
     col: "text-indigo-400",
-    meta: (s) => s.biometrics.facial.score || "Ready to match",
+    meta: (s) => s.biometrics.facial.score || "Not recorded",
   },
   {
     key: "voice",
     label: "Voice Recognition",
     icon: "fa-microphone-lines",
     col: "text-emerald-400",
-    meta: (s) => s.biometrics.voice.id || "Ready to record",
+    meta: (s) => s.biometrics.voice.id || "Not recorded",
   },
   {
     key: "dna",
     label: "DNA Profile Match",
     icon: "fa-dna",
     col: "text-rose-400",
-    meta: (s) => s.biometrics.dna.kit || "Ready to log",
+    meta: (s) => s.biometrics.dna.kit || "Not recorded",
   },
 ];
 
 export function SuspectsView() {
-  const { state, runBiometric, loadingData } = usePortal();
+  const { state, saveBiometric, loadingData, hasPermission } = usePortal();
+  const canCapture = hasPermission("suspects:update");
   const [selectedId, setSelectedId] = useState(state.suspects[0]?.id ?? "");
+  const [capture, setCapture] = useState<BiometricType | null>(null);
+  const [captureValue, setCaptureValue] = useState("");
+  const [saving, setSaving] = useState(false);
   const s = state.suspects.find((x) => x.id === selectedId) ?? state.suspects[0];
   if (!s) {
     return (
@@ -144,16 +148,71 @@ export function SuspectsView() {
                   <p className="text-[11px] font-mono text-slate-400 mb-4">{meta(s)}</p>
                 </div>
                 <button
-                  onClick={() => runBiometric(s.id, key)}
-                  className="w-full py-2 rounded-xl bg-slate-800 hover:bg-blue-600 text-white text-xs font-semibold transition"
+                  disabled={!canCapture}
+                  onClick={() => { setCapture(key); setCaptureValue(""); }}
+                  className="w-full py-2 rounded-xl bg-slate-800 hover:bg-blue-600 disabled:opacity-50 text-white text-xs font-semibold transition"
                 >
-                  Run {label}
+                  <i className="fa-solid fa-pen-to-square mr-1.5" />
+                  {ok ? "Update" : "Record"} {label}
                 </button>
               </div>
             );
           })}
         </div>
       </div>
+
+      {capture && s && (
+        <div
+          className="fixed inset-0 z-[100] bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4"
+          onMouseDown={(e) => { if (e.target === e.currentTarget) setCapture(null); }}
+        >
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              setSaving(true);
+              await saveBiometric(s.id, capture, captureValue);
+              setSaving(false);
+              setCapture(null);
+            }}
+            className="bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl w-full max-w-md p-6 space-y-4 text-slate-100 fade-in"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-bold text-white">
+                <i className="fa-solid fa-fingerprint text-sky-400 mr-2" />
+                Record {BIOMETRICS.find((b) => b.key === capture)?.label}
+              </h3>
+              <button type="button" onClick={() => setCapture(null)} className="text-slate-400 hover:text-white">
+                <i className="fa-solid fa-xmark" />
+              </button>
+            </div>
+            <p className="text-xs text-slate-400">
+              Enter the verified reference captured by the biometric device for {s.name}. The value is
+              saved directly to the suspect record.
+            </p>
+            <label className="block text-[11px] text-slate-400">
+              {capture === "fingerprint" && "Fingerprint Hash / Template ID"}
+              {capture === "facial" && "Facial Match Score"}
+              {capture === "voice" && "Voice Print ID"}
+              {capture === "dna" && "DNA Kit / Profile ID"}
+              <input
+                required
+                value={captureValue}
+                onChange={(e) => setCaptureValue(e.target.value)}
+                placeholder="Verified device reference"
+                className="mt-1 w-full rounded-xl bg-slate-800 border border-slate-700 px-3 py-2 text-xs text-white font-mono"
+              />
+            </label>
+            <div className="flex justify-end gap-2 pt-1">
+              <button type="button" onClick={() => setCapture(null)} className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold">
+                Cancel
+              </button>
+              <button type="submit" disabled={saving} className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white text-xs font-semibold">
+                {saving ? "Saving…" : "Save Record"}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </>
   );
 }
