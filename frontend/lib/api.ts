@@ -62,7 +62,7 @@ export interface PageResponse<T> {
   size: number;
 }
 
-export function unwrapList<T>(data: PageResponse<T> | T[]): T[] {
+export function unwrapList<T>(data: PageResponse<T> | { content: T[] } | T[]): T[] {
   return Array.isArray(data) ? data : data.content ?? [];
 }
 

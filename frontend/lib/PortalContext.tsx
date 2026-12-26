@@ -482,7 +482,7 @@ export function PortalProvider({ children }: { children: ReactNode }) {
       ]);
 
       const rawCases =
-        casesRes.status === "fulfilled" ? unwrapList(casesRes.value as BackendCase[]) : [];
+        casesRes.status === "fulfilled" ? unwrapList(casesRes.value) : [];
       const caseRefById = new Map<number, string>();
       rawCases.forEach((c) => caseRefById.set(c.id, c.refNumber));
       const mappedCases = rawCases.map(mapCase);
@@ -505,31 +505,31 @@ export function PortalProvider({ children }: { children: ReactNode }) {
           : [];
       const mappedTraffic =
         trafficRes.status === "fulfilled"
-          ? unwrapList(trafficRes.value as BackendTrafficReport[]).map(mapTraffic)
+          ? unwrapList(trafficRes.value).map(mapTraffic)
           : [];
       const mappedCivil =
         civilRes.status === "fulfilled"
-          ? unwrapList(civilRes.value as BackendCivilCase[]).map(mapCivil)
+          ? unwrapList(civilRes.value).map(mapCivil)
           : [];
       const mappedDormant =
         dormantRes.status === "fulfilled"
-          ? unwrapList(dormantRes.value as BackendDormantCase[]).map(mapDormant)
+          ? unwrapList(dormantRes.value).map(mapDormant)
           : [];
       const mappedFieldLogs =
         fieldLogsRes.status === "fulfilled"
-          ? unwrapList(fieldLogsRes.value as BackendFieldLog[]).map(mapFieldLog)
+          ? unwrapList(fieldLogsRes.value).map(mapFieldLog)
           : [];
       const mappedBoard =
         boardRes.status === "fulfilled"
-          ? unwrapList(boardRes.value as BackendBoardMember[]).map(mapBoard)
+          ? unwrapList(boardRes.value).map(mapBoard)
           : [];
       const mappedVault =
         vaultRes.status === "fulfilled"
-          ? unwrapList(vaultRes.value as BackendVaultItem[]).map(mapVault)
+          ? unwrapList(vaultRes.value).map(mapVault)
           : [];
       const mappedAudit =
         auditRes.status === "fulfilled"
-          ? unwrapList(auditRes.value as BackendAuditLog[]).map(mapAudit)
+          ? unwrapList(auditRes.value).map(mapAudit)
           : [];
       const mappedRoster =
         directoryRes.status === "fulfilled"
