@@ -20,16 +20,18 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource
 @EnableMethodSecurity
 class SecurityConfig(
 	private val jwtAuthenticationFilter: JwtAuthenticationFilter,
-	private val corsConfigurationSource: CorsConfigurationSource,
 ) {
 
 	@Bean
 	fun corsConfigurationSource(
 		@Value("\${app.cors.allowed-origins:http://localhost:3000}") allowedOrigins: String,
 	): CorsConfigurationSource {
-		val origins = allowedOrigins.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+		val origins = allowedOrigins
+			.split(",", ";")
+			.map { it.trim().removeSuffix("/") }
+			.filter { it.isNotEmpty() }
 		val configuration = CorsConfiguration().apply {
-			if (origins.contains("*")) {
+			if (origins.isEmpty() || origins.contains("*")) {
 				allowedOriginPatterns = listOf("*")
 			} else {
 				this.allowedOrigins = origins
@@ -39,6 +41,7 @@ class SecurityConfig(
 				HttpMethod.PATCH.name(), HttpMethod.DELETE.name(), HttpMethod.OPTIONS.name(),
 			)
 			allowedHeaders = listOf("*")
+			exposedHeaders = listOf("Authorization", "Content-Disposition")
 			allowCredentials = true
 		}
 		val source = UrlBasedCorsConfigurationSource()
@@ -47,7 +50,7 @@ class SecurityConfig(
 	}
 
 	@Bean
-	fun securityFilterChain(http: HttpSecurity): SecurityFilterChain {
+	fun securityFilterChain(http: HttpSecurity, corsConfigurationSource: CorsConfigurationSource): SecurityFilterChain {
 		http
 			.csrf { it.disable() }
 			.cors { it.configurationSource(corsConfigurationSource) }
