@@ -16,7 +16,7 @@ class CorsConfigTest {
 
 	@Test
 	fun `allows configured frontend origins and rejects others`() {
-		val config = corsConfigurationSource.getCorsConfiguration(MockHttpServletRequest())
+		val config = corsConfigurationSource.getCorsConfiguration(MockHttpServletRequest())!!
 		assertEquals("http://frontend.example", config.checkOrigin("http://frontend.example"))
 		assertEquals("https://portal.example", config.checkOrigin("https://portal.example"))
 		assertNull(config.checkOrigin("http://evil.example"))
@@ -32,7 +32,7 @@ class CorsWildcardConfigTest {
 
 	@Test
 	fun `reflects any origin when wildcard configured`() {
-		val config = corsConfigurationSource.getCorsConfiguration(MockHttpServletRequest())
+		val config = corsConfigurationSource.getCorsConfiguration(MockHttpServletRequest())!!
 		assertEquals("https://portal.example", config.checkOrigin("https://portal.example"))
 		assertEquals(true, config.allowCredentials)
 	}

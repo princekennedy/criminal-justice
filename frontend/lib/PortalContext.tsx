@@ -33,26 +33,28 @@ import {
   userService,
   vaultService,
   victimsService,
-  type BackendAuditLog,
-  type BackendBelonging,
-  type BackendBoardMember,
-  type BackendCase,
-  type BackendCivilCase,
-  type BackendDormantCase,
-  type BackendEvidence,
-  type BackendFieldLog,
-  type BackendSuspect,
-  type BackendTrafficReport,
-  type BackendUserDirectoryEntry,
-  type BackendVaultItem,
-  type BackendVictim,
-  type DepartmentPayload,
-  type DepartmentUpdatePayload,
-  type RoleCreatePayload,
-  type RoleUpdatePayload,
-  type UserCreatePayload,
-  type UserUpdatePayload,
 } from "./services";
+import type {
+  BackendAuditLog,
+  BackendBelonging,
+  BackendBoardMember,
+  BackendCase,
+  BackendCivilCase,
+  BackendDormantCase,
+  BackendEvidence,
+  BackendFieldLog,
+  BackendSuspect,
+  BackendTrafficReport,
+  BackendUserDirectoryEntry,
+  BackendVaultItem,
+  BackendVictim,
+  DepartmentPayload,
+  DepartmentUpdatePayload,
+  RoleCreatePayload,
+  RoleUpdatePayload,
+  UserCreatePayload,
+  UserUpdatePayload,
+} from "./types";
 import type {
   AdminData,
   AuditEntry,
@@ -618,7 +620,9 @@ export function PortalProvider({ children }: { children: ReactNode }) {
     let active = true;
     const token = getAccessToken();
     if (!token) {
-      setHydrated(true);
+      queueMicrotask(() => {
+        if (active) setHydrated(true);
+      });
       return;
     }
 

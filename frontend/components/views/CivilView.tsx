@@ -5,7 +5,7 @@ import { usePortal } from "@/lib/PortalContext";
 import type { CivilCase } from "@/lib/types";
 
 export function CivilView() {
-  const { state, openModal, saveCivil, updateCivil, hasPermission } = usePortal();
+  const { state, openModal, updateCivil, hasPermission } = usePortal();
   const canEdit = hasPermission("civil:update");
   const [q, setQ] = useState("");
   const [cat, setCat] = useState("All");

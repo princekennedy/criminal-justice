@@ -81,7 +81,7 @@ interface SidebarProps {
 export function Sidebar({ open, onClose, onLogout }: SidebarProps) {
   const pathname = usePathname();
   const { state, hasPermission } = usePortal();
-  const [userMenuOpen, setUserMenuOpen] = useState(pathname.startsWith("/user-management"));
+  const [userMenuOpen, setUserMenuOpen] = useState<boolean | null>(null);
   const dormantCount = state.dormantCases.length;
   const vaultCount = state.cloudVault.length;
 
@@ -147,7 +147,7 @@ export function Sidebar({ open, onClose, onLogout }: SidebarProps) {
                   const active = pathname === `/${item.view}`;
                   if (item.children) {
                     const parentActive = pathname.startsWith(`/${item.view}`);
-                    const expanded = userMenuOpen;
+                    const expanded = userMenuOpen ?? parentActive;
                     return (
                       <div key={item.view}>
                         <button
