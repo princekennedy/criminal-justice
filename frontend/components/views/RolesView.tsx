@@ -23,15 +23,16 @@ export function RolesView() {
     void loadAdminData();
   }, [loadAdminData]);
 
+  const permissions = adminData.permissions;
   const permissionGroups = useMemo(() => {
-    const groups = new Map<string, typeof adminData.permissions>();
-    for (const p of adminData.permissions) {
+    const groups = new Map<string, typeof permissions>();
+    for (const p of permissions) {
       const group = p.code.split(":")[0] || "other";
       if (!groups.has(group)) groups.set(group, []);
       groups.get(group)!.push(p);
     }
     return Array.from(groups.entries()).sort(([a], [b]) => a.localeCompare(b));
-  }, [adminData.permissions]);
+  }, [permissions]);
 
   const openCreate = () => {
     setEditing(null);
